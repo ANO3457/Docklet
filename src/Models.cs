@@ -47,7 +47,6 @@ namespace DockApp
         public string ShellAnimation { get; set; }      // "Off" or a ShellAnimator.Modes key; colors come from AuraColors.
         public int ShellAnimSpeedPercent { get; set; }  // 50 slow, 100 normal, 180 fast.
         public List<string> ShellAnimColors { get; set; } // 1 to 7 colors of the case animation; empty means "use the case light colors".
-        public bool IconReveal { get; set; }           // icons stay hidden and fade in as the pointer comes near each one
         public int ShellAnimIntensity { get; set; }     // 25 very soft .. 100 vivid; how strongly the case animation shows behind the icons.
         public string FrameCustomColor { get; set; } // "Auto" or any NeonPreset key or "#RRGGBB"
         public string IconShape { get; set; }        // "Auto", "Sharp", "Squircle", "Circle"

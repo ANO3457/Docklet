@@ -38,7 +38,7 @@ Make separate docks for games, browsers and work apps, then style each one in a 
 - **Add anything.** Drag files, folders or shortcuts onto a dock. Recycle Bin, This PC, Documents, Downloads, Settings and other Windows places are one click away. Drag an icon off an unlocked dock to remove it.
 - **Handy right-click menu.** Open a program's recent files, browse a folder's contents, or empty the Recycle Bin.
 - **Running-app dots and live window previews.** Hover a running app to see its window.
-- **Icons on approach.** Optionally keep the icons hidden and let the ones nearest the pointer fade in as it comes close.
+- **Icons on approach.** An icon-rim mode that hides the icons and their rims, leaving only the case. The icons nearest the pointer fade in with rims in your colors as it comes close.
 - **Gets out of the way.** Hide a dock at the screen edge, dim it at night, and let game mode pause animations or fully close Docklet while a game runs.
 - **Global shortcut.** One key combination closes Docklet completely and opens it again. The default is **Ctrl + Alt + F10**.
 - **Light on resources.** Animations sleep when nothing moves.

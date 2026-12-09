@@ -511,6 +511,11 @@ namespace DockApp
         private string _badge;
         public string Badge { get { return _badge == null ? null : Localization.Text(_badge); } set { _badge = value; } }
         public bool UsesCustomColors { get; set; }
+        /// <summary>The rim style this mode draws with; null means its own key.</summary>
+        public string DrawAs { get; set; }
+        public string DrawKey { get { return DrawAs ?? Key; } }
+        /// <summary>Icons and their rims stay hidden and fade in as the pointer comes near.</summary>
+        public bool RevealsOnApproach { get; set; }
 
         public static readonly IconRimPreset[] All = new IconRimPreset[]
         {
@@ -521,6 +526,16 @@ namespace DockApp
                 Description = "Simgenin etrafında kenar ışığı olmaz; en sade temiz görünüm.",
                 Badge = "Sade",
                 UsesCustomColors = false
+            },
+            new IconRimPreset
+            {
+                Key = "ApproachReveal",
+                DisplayName = "Yaklaşınca Beliren Simgeler",
+                Description = "Simgeler ve kenar ışıkları gizli durur, yalnız kasa görünür. Fare yaklaştıkça en yakın simgeler seçtiğin renkteki kenarlarıyla belirir.",
+                Badge = "1–7 Renk",
+                UsesCustomColors = true,
+                DrawAs = "StaticCustom",
+                RevealsOnApproach = true
             },
             new IconRimPreset
             {

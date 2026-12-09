@@ -527,7 +527,8 @@ namespace DockApp
                     if (first.Items.Count < 6 && File.Exists(Path.Combine(sys, exe))) win.AddPath(Path.Combine(sys, exe));
                 first.IsVertical = false;
                 first.TrackLengthPx = 0;
-                first.IconReveal = true;
+                string rimBefore = first.IconRimMode;
+                first.IconRimMode = "ApproachReveal";
                 win.IconRevealIgnoresScreenCursorForTest = true;
                 win.ApplyProfileAndRebuild(false);
                 win.CenterOnPrimaryScreen();
@@ -542,7 +543,9 @@ namespace DockApp
                 if (win.IconRevealForTest(0) < 0.95) throw new InvalidOperationException("The icon under the pointer did not appear.");
                 if (win.IconRevealForTest(last) > 0.05) throw new InvalidOperationException("A far icon appeared too early.");
                 if (win.IconRevealForTest(1) <= win.IconRevealForTest(last)) throw new InvalidOperationException("Icon reveal does not grow with closeness.");
-                first.IconReveal = false;
+                if (!win.SlotHiddenForTest(last)) throw new InvalidOperationException("A far icon slot is not hidden.");
+                first.IconRimMode = rimBefore;
+                win.ApplyProfileAndRebuild(false);
                 win.SimulateHover(-1);
                 win.StepFrame(1.0 / 60.0);
                 for (int k = 0; k <= last; k++)
@@ -1055,7 +1058,6 @@ namespace DockApp
                 first.ReactiveMode = "Off";
                 first.IconRimMode = "None";
                 first.ShellAnimation = "Off";
-                first.IconReveal = false;
                 win.IconRevealIgnoresScreenCursorForTest = true;
                 first.IconSize = 46;
                 // Seven icons that all fit; the wheel clip puts the rest back and shows five at a time.
@@ -1082,7 +1084,7 @@ namespace DockApp
                 3.6, t => { int step = (int)Math.Round(t / dt); if (step % 15 == 5) win.ScrollByWheel(step < 50 ? -120 : 120); });
             clip("lighting", p => { p.ReactiveMode = "PrismChase"; p.AuraAffectFrame = true; p.AuraColors = new List<string> { "LaserCyan", "HotPink", "CyberYellow" }; }, 3.2, t => { });
             clip("twinkle", p => { p.IconRimMode = "ColorTwinkle"; p.CardBackdropMode = "Auto"; p.IconRimColors = new List<string> { "LaserCyan", "HotPink", "CyberYellow" }; }, 4.0, t => { });
-            clip("reveal", p => { p.IconReveal = true; }, 4.0, t => win.BenchPointer(t < 0.6 || t > 3.4 ? -1 : 0.08 + 0.84 * (t - 0.6) / 2.8));
+            clip("reveal", p => { p.IconRimMode = "ApproachReveal"; p.IconRimColors = new List<string> { "LaserCyan", "HotPink" }; p.CardBackdropMode = "Auto"; }, 4.0, t => win.BenchPointer(t < 0.6 || t > 3.4 ? -1 : 0.08 + 0.84 * (t - 0.6) / 2.8));
             clip("case", p => { p.ShellAnimation = "Aurora"; p.AuraColors = new List<string> { "LaserCyan", "HotPink", "#7C3AED" }; }, 3.2, t => { });
         }
 

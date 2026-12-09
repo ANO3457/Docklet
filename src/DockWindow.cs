@@ -344,7 +344,7 @@ namespace DockApp
         private bool NeedsProximityWakePolling()
         {
             if (!IsVisible || _manager.PauseRendering) return false;
-            if (Profile.IconReveal) return true;
+            if (IconRevealOn) return true;
             if (!IsAuraActive()) return false;
             var preset = _cachedAuraPreset ?? AuraModePreset.Get(Profile.ReactiveMode);
             return CursorSleepEnabled || preset.IsStealthReactive
@@ -828,7 +828,7 @@ namespace DockApp
 
         private bool IsConicIconRimActive()
         {
-            string rm = IconRimPreset.Get(Profile.IconRimMode).Key;
+            string rm = IconRimPreset.Get(Profile.IconRimMode).DrawKey;
             return string.Equals(rm, "StaticCustom", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(rm, "CustomRingSpin", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(rm, "CometTail", StringComparison.OrdinalIgnoreCase)
@@ -1796,7 +1796,7 @@ namespace DockApp
 
             if (IsConicIconRimActive())
             {
-                string normRim = IconRimPreset.Get(Profile.IconRimMode).Key;
+                string normRim = IconRimPreset.Get(Profile.IconRimMode).DrawKey;
                 int rimCnt = Math.Min(7, Profile.IconRimColors.Count);
                 var rimCols = new WpfColor[rimCnt];
                 for (int rc = 0; rc < rimCnt; rc++)
@@ -3977,7 +3977,7 @@ namespace DockApp
                 bool auraIcons = IsAuraIconsActive();
                 bool conicRim = IsConicIconRimActive();
                 SolidColorBrush rimSolid = null;
-                string normRimKey = IconRimPreset.Get(Profile.IconRimMode).Key;
+                string normRimKey = IconRimPreset.Get(Profile.IconRimMode).DrawKey;
                 bool hoverComet = string.Equals(normRimKey, "HoverComet", StringComparison.OrdinalIgnoreCase);
                 bool liquidFill = string.Equals(normRimKey, "LiquidNeonFill", StringComparison.OrdinalIgnoreCase);
                 bool isVectorComet = string.Equals(normRimKey, "CometTail", StringComparison.OrdinalIgnoreCase) || hoverComet;
@@ -4593,13 +4593,15 @@ namespace DockApp
 
         internal bool IconRevealIgnoresScreenCursorForTest;
 
+        private bool IconRevealOn { get { return (_cachedRimPreset ?? IconRimPreset.Get(Profile.IconRimMode)).RevealsOnApproach; } }
+
         /// <summary>
         /// "Icons appear on approach": each icon fades in as the pointer comes within about two icons of it
         /// and fades out again when the pointer leaves. The case and its lights are left as they are.
         /// </summary>
         private void StepIconReveal(double dt)
         {
-            if (!Profile.IconReveal)
+            if (!IconRevealOn)
             {
                 foreach (var s in _slotVisuals)
                     if (s.Reveal != 1.0) { s.Reveal = 1.0; _slotsSettled = false; }
@@ -4635,13 +4637,15 @@ namespace DockApp
             }
         }
 
+        internal bool SlotHiddenForTest(int index) { return index >= 0 && index < _slotVisuals.Count && _slotVisuals[index].SlotHost.Opacity < 0.05; }
+
         internal double IconRevealForTest(int index) { return index >= 0 && index < _slotVisuals.Count ? _slotVisuals[index].Reveal : -1.0; }
 
         private bool CanHibernateNow(bool canCarousel)
         {
             if (_isMouseInsideDock || _hasCanvasMouse || _draggingWindow || _resizing || _reorderingIcon)
                 return false;
-            if (Profile.IconReveal && _slotVisuals.Any(s => s.Reveal > 0.0)) return false;
+            if (IconRevealOn && _slotVisuals.Any(s => s.Reveal > 0.0)) return false;
             if (CursorSleepEnabled) return _shellContainer.Opacity == 0;
             if (_shellAnim != null) return false;
             if (_indicatorPreviewTimer > 0.0 || !_slotsSettled)
@@ -4658,7 +4662,7 @@ namespace DockApp
 
             if (IsConicIconRimActive())
             {
-                string rk = (_cachedRimPreset ?? IconRimPreset.Get(Profile.IconRimMode)).Key;
+                string rk = (_cachedRimPreset ?? IconRimPreset.Get(Profile.IconRimMode)).DrawKey;
                 if (string.Equals(rk, "CometTail", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(rk, "CustomRingSpin", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(rk, "RainbowSpin", StringComparison.OrdinalIgnoreCase)
@@ -4804,7 +4808,7 @@ namespace DockApp
 
             if (IsConicIconRimActive() || IsAuraIconsActive())
             {
-                string normRim = (_cachedRimPreset ?? IconRimPreset.Get(Profile.IconRimMode)).Key;
+                string normRim = (_cachedRimPreset ?? IconRimPreset.Get(Profile.IconRimMode)).DrawKey;
                 _iconRimPhase = (_iconRimPhase + dt * 2.1 * speedMul) % (Math.PI * 400.0);
                 _colorTwinkleClock += dt * speedMul;
                 bool spins = string.Equals(normRim, "CometTail", StringComparison.OrdinalIgnoreCase)
@@ -5023,7 +5027,7 @@ namespace DockApp
 
             var theme = _cachedTheme ?? ThemePalette.Get(Profile.Theme);
             string effect = _cachedEffectKey ?? ResolveActiveEffect(theme);
-            string curRimKey = (_cachedRimPreset ?? IconRimPreset.Get(Profile.IconRimMode)).Key;
+            string curRimKey = (_cachedRimPreset ?? IconRimPreset.Get(Profile.IconRimMode)).DrawKey;
             bool allSettled = true;
 
             double trackView = Profile.IsVertical ? _wheelCanvas.Height : _wheelCanvas.Width;
@@ -5094,10 +5098,12 @@ namespace DockApp
                         edgeOpacity = Math.Max(0.0, 1.0 - (distFromViewCenter - fadeStart) / (SlotStep * 0.62));
                     }
                 }
-                if (double.IsNaN(sv.LastHostOp) || Math.Abs(edgeOpacity - sv.LastHostOp) > 0.002)
+                // "Icons appear on approach" hides the whole slot: icon, rim, card and running dot.
+                double hostOp = edgeOpacity * sv.Reveal;
+                if (double.IsNaN(sv.LastHostOp) || Math.Abs(hostOp - sv.LastHostOp) > 0.002 || (hostOp == 0.0) != (sv.LastHostOp == 0.0))
                 {
-                    sv.SlotHost.Opacity = edgeOpacity;
-                    sv.LastHostOp = edgeOpacity;
+                    sv.SlotHost.Opacity = hostOp;
+                    sv.LastHostOp = hostOp;
                 }
 
                 if (_hasCanvasMouse && !_draggingWindow && !_resizing && edgeOpacity > 0.25)
@@ -5433,11 +5439,10 @@ namespace DockApp
                 if (Math.Abs(targetDim - sv.CurrentDim) <= 0.002) sv.CurrentDim = targetDim;
                 else allSettled = false;
 
-                double rootOp = sv.CurrentDim * sv.Reveal;
-                if (double.IsNaN(sv.LastRootOp) || Math.Abs(rootOp - sv.LastRootOp) > 0.002 || (rootOp == 0.0) != (sv.LastRootOp == 0.0))
+                if (double.IsNaN(sv.LastRootOp) || Math.Abs(sv.CurrentDim - sv.LastRootOp) > 0.002)
                 {
-                    sv.VisualRoot.Opacity = rootOp;
-                    sv.LastRootOp = rootOp;
+                    sv.VisualRoot.Opacity = sv.CurrentDim;
+                    sv.LastRootOp = sv.CurrentDim;
                 }
 
                 double wantTrX = Profile.IsVertical ? sv.CurrentLift : sv.CurrentPush;
