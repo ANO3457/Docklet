@@ -200,6 +200,12 @@ namespace DockApp
             return new LinearGradientBrush { StartPoint = _vertical ? new WpfPoint(0, 0.5) : new WpfPoint(0.5, 0), EndPoint = _vertical ? new WpfPoint(1, 0.5) : new WpfPoint(0.5, 1) };
         }
 
+        /// <summary>A gradient brush that runs from the top of the screen to the bottom.</summary>
+        private static LinearGradientBrush Down()
+        {
+            return new LinearGradientBrush { StartPoint = new WpfPoint(0.5, 0), EndPoint = new WpfPoint(0.5, 1) };
+        }
+
         /// <summary>A gradient brush that runs along the long side of the case.</summary>
         private LinearGradientBrush Along()
         {
@@ -271,17 +277,18 @@ namespace DockApp
                     AddBase(240);
                     for (int i = 0, n = Count(Math.Max(10, Math.Min(34, (_w * _h) / 900.0)), 4, 70); i < n; i++)
                     {
-                        double len = Math.Min(Short * 0.55, 14 + rnd.NextDouble() * 30);
+                        // Drops always fall down the screen: across a horizontal dock, along a vertical one.
+                        double len = _vertical ? 16 + rnd.NextDouble() * 40 : Math.Min(Short * 0.55, 14 + rnd.NextDouble() * 30);
                         double u = (i + 0.2 + rnd.NextDouble() * 0.6) / n;
-                        double speed = 55 + rnd.NextDouble() * 85;
+                        double speed = (55 + rnd.NextDouble() * 85) * (_vertical ? 1.8 : 1.0);
                         WpfColor c = Cyc(rnd.NextDouble());
-                        var lg = Across();
+                        var lg = Down();
                         lg.GradientStops.Add(new GradientStop(A(c, (byte)0), 0));
                         lg.GradientStops.Add(new GradientStop(A(c, (byte)150), 0.75));
                         lg.GradientStops.Add(new GradientStop(A(Lighter(c, 0.45), (byte)240), 1));
                         var rect = new RectangleGeometry(new Rect(), 0.9, 0.9);
                         _rects.Add(rect);
-                        _info.Add(new[] { u, speed, len, rnd.NextDouble() * (Short + len) });
+                        _info.Add(new[] { u, speed, len, rnd.NextDouble() * (_h + len) });
                         Add(lg, null, rect);
                     }
                     break;
@@ -328,7 +335,7 @@ namespace DockApp
                     {
                         var geo = new StreamGeometry();
                         WpfColor c = Pal(i / Math.Max(1.0, n - 1.0));
-                        var lg = Across();
+                        var lg = Down();
                         lg.GradientStops.Add(new GradientStop(A(c, (byte)(70 + 25 * Math.Min(i, 4))), 0));
                         lg.GradientStops.Add(new GradientStop(A(Dim(c, 0.55), (byte)(120 + 25 * Math.Min(i, 4))), 1));
                         _paths.Add(geo);
@@ -403,35 +410,46 @@ namespace DockApp
                     {
                         WpfColor c = Pal(i / Math.Max(1.0, n - 1.0));
                         var lg = Across();
+                        // Horizontal docks grow bars up from the bottom; vertical ones grow them out from the middle both ways.
                         lg.GradientStops.Add(new GradientStop(A(Lighter(c, 0.35), (byte)235), 0));
-                        lg.GradientStops.Add(new GradientStop(A(Dim(c, 0.6), (byte)200), 1));
+                        if (_vertical) lg.GradientStops.Add(new GradientStop(A(Dim(c, 0.6), (byte)200), 0.5));
+                        lg.GradientStops.Add(new GradientStop(_vertical ? A(Lighter(c, 0.35), (byte)235) : A(Dim(c, 0.6), (byte)200), 1));
                         var bar = new RectangleGeometry(new Rect(), 1.5, 1.5);
                         var cap = new RectangleGeometry(new Rect(), 1, 1);
+                        var cap2 = new RectangleGeometry(new Rect(), 1, 1);
                         _rects.Add(bar);
                         _rects.Add(cap);
+                        _rects.Add(cap2);
                         _info.Add(new[] { rnd.NextDouble() * 10, 1.3 + rnd.NextDouble() * 1.6, 2.1 + rnd.NextDouble() * 2.3 });
                         Add(lg, null, bar);
-                        Add(new SolidColorBrush(A(Lighter(c, 0.6), (byte)230)), null, cap);
+                        var capBrush = new SolidColorBrush(A(Lighter(c, 0.6), (byte)230));
+                        Add(capBrush, null, cap);
+                        Add(capBrush, null, cap2);
                     }
                     break;
                 }
                 case "Fire":
                 {
                     AddBase(250);
+                    // Horizontal docks burn from the bottom; vertical ones from both long edges, leaning upward.
                     var ember = Across();
-                    ember.GradientStops.Add(new GradientStop(A(_cols[0], (byte)0), 0.35));
-                    ember.GradientStops.Add(new GradientStop(A(Dim(_cols[0], 0.8), (byte)190), 1));
+                    if (_vertical) ember.GradientStops.Add(new GradientStop(A(Dim(_cols[0], 0.8), (byte)170), 0));
+                    ember.GradientStops.Add(new GradientStop(A(_cols[0], (byte)0), _vertical ? 0.3 : 0.35));
+                    if (_vertical) ember.GradientStops.Add(new GradientStop(A(_cols[0], (byte)0), 0.7));
+                    ember.GradientStops.Add(new GradientStop(A(Dim(_cols[0], 0.8), (byte)(_vertical ? 170 : 190)), 1));
                     Add(ember, null, new RectangleGeometry(new Rect(0, 0, _w, _h)));
-                    for (int i = 0, n = Count(Math.Max(6, Math.Min(24, Long / 26.0)), 3, 48); i < n; i++)
+                    for (int i = 0, n = Count(_vertical ? Math.Max(6, Math.Min(30, Long / (Short * 0.3))) : Math.Max(6, Math.Min(24, Long / 26.0)), 3, 60); i < n; i++)
                     {
                         WpfColor c = Cyc(i / (double)n * 0.999);
+                        bool left = _vertical && i % 2 == 1;  // vertical: odd flames burn from the left edge
                         var lg = Across();
-                        lg.GradientStops.Add(new GradientStop(A(Lighter(c, 0.25), (byte)0), 0));
-                        lg.GradientStops.Add(new GradientStop(A(c, (byte)170), 0.55));
-                        lg.GradientStops.Add(new GradientStop(A(Lighter(c, 0.55), (byte)235), 1));
+                        lg.GradientStops.Add(new GradientStop(A(Lighter(c, left ? 0.55 : 0.25), (byte)(left ? 235 : 0)), 0));
+                        lg.GradientStops.Add(new GradientStop(A(c, (byte)170), left ? 0.45 : 0.55));
+                        lg.GradientStops.Add(new GradientStop(A(Lighter(c, left ? 0.25 : 0.55), (byte)(left ? 0 : 235)), 1));
                         var geo = new StreamGeometry();
                         _paths.Add(geo);
-                        _info.Add(new[] { (i + 0.5 + (rnd.NextDouble() - 0.5) * 0.6) / n, 0.5 / n * (1.2 + rnd.NextDouble() * 0.8), rnd.NextDouble() * 20, 2.0 + rnd.NextDouble() * 2.5 });
+                        double half = _vertical ? Short * 0.3 * (1.0 + rnd.NextDouble() * 0.6) / Long : 0.5 / n * (1.2 + rnd.NextDouble() * 0.8);
+                        _info.Add(new[] { (i + 0.5 + (rnd.NextDouble() - 0.5) * 0.6) / n, half, rnd.NextDouble() * 20, 2.0 + rnd.NextDouble() * 2.5, left ? 1 : 0 });
                         Add(lg, null, geo);
                     }
                     break;
@@ -551,10 +569,9 @@ namespace DockApp
                     for (int i = 0; i < _rects.Count; i++)
                     {
                         var info = _info[i];
-                        double span = Short + info[2];
+                        double span = _h + info[2];
                         double y = ((info[3] + t * info[1]) % span) - info[2];
-                        double u = info[0] * Long;
-                        _rects[i].Rect = _vertical ? new Rect(y, u, info[2], 1.8) : new Rect(u, y, 1.8, info[2]);
+                        _rects[i].Rect = new Rect(info[0] * _w, y, 1.8, info[2]);
                     }
                     break;
                 case "Breathe":
@@ -589,6 +606,25 @@ namespace DockApp
                     {
                         double baseLine = _info[i][0];
                         double ph = t * (0.55 + 0.25 * i) * (i % 2 == 0 ? 1 : -1) + i * 1.3;
+                        if (_vertical)
+                        {
+                            // A vertical dock fills like a glass of liquid: wavy surfaces stacked from the bottom.
+                            double level = (baseLine + 0.03 * Math.Sin(t * 0.35 + i * 2.0)) * _h;
+                            double amp = _w * 0.14;
+                            using (var ctx = _paths[i].Open())
+                            {
+                                const int N = 14;
+                                ctx.BeginFigure(new WpfPoint(-2, _h + 2), true, true);
+                                for (int k = 0; k <= N; k++)
+                                {
+                                    double x = -2 + (_w + 4) * k / N;
+                                    double y = level + amp * Math.Sin(x / _w * Math.PI * 2.0 + ph * 1.6) + amp * 0.5 * Math.Sin(x / _w * Math.PI * 5.0 - ph);
+                                    ctx.LineTo(new WpfPoint(x, y), false, false);
+                                }
+                                ctx.LineTo(new WpfPoint(_w + 2, _h + 2), false, false);
+                            }
+                            continue;
+                        }
                         using (var ctx = _paths[i].Open())
                         {
                             const int N = 28;
@@ -665,9 +701,17 @@ namespace DockApp
                         level = Math.Min(0.96, level);
                         _peaks[i] = Math.Max(level, _peaks[i] - dt * 0.35);
                         double u0 = i * slot + slot * 0.18, u1 = (i + 1) * slot - slot * 0.18;
-                        _rects[2 * i].Rect = R(u0, u1, 1.0 - level, 1.0);
+                        if (_vertical)
+                        {
+                            double half = level * 0.5, peak = Math.Min(0.49, _peaks[i] * 0.5);
+                            _rects[3 * i].Rect = R(u0, u1, 0.5 - half, 0.5 + half);
+                            _rects[3 * i + 1].Rect = R(u0, u1, 0.5 + peak + 0.01, 0.5 + peak + 0.05);
+                            _rects[3 * i + 2].Rect = R(u0, u1, 0.5 - peak - 0.05, 0.5 - peak - 0.01);
+                            continue;
+                        }
+                        _rects[3 * i].Rect = R(u0, u1, 1.0 - level, 1.0);
                         double cap = Math.Min(0.995, 1.0 - _peaks[i]);
-                        _rects[2 * i + 1].Rect = R(u0, u1, Math.Max(0.0, cap - 0.045), cap - 0.01);
+                        _rects[3 * i + 1].Rect = R(u0, u1, Math.Max(0.0, cap - 0.045), cap - 0.01);
                     }
                     break;
                 }
@@ -680,6 +724,21 @@ namespace DockApp
                         double half = info[1];
                         double sway = 0.25 * half * Math.Sin(t * 2.7 + info[2]);
                         double u = info[0];
+                        if (_vertical)
+                        {
+                            // From the edge toward the middle, with the tip drifting up like a real flame.
+                            bool left = info[4] > 0.5;
+                            double reach = height * 0.62;
+                            Func<double, double> V = d => left ? d : 1.0 - d;
+                            double tipU = u - half * 1.4 + sway;
+                            using (var ctx = _paths[i].Open())
+                            {
+                                ctx.BeginFigure(P(u - half, V(-0.02)), true, true);
+                                ctx.QuadraticBezierTo(P(u - half * 1.2, V(reach * 0.55)), P(tipU, V(reach)), true, true);
+                                ctx.QuadraticBezierTo(P(u + half * 0.6, V(reach * 0.5)), P(u + half, V(-0.02)), true, true);
+                            }
+                            continue;
+                        }
                         using (var ctx = _paths[i].Open())
                         {
                             ctx.BeginFigure(P(u - half, 1.02), true, true);

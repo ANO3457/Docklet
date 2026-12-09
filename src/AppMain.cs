@@ -1359,12 +1359,19 @@ namespace DockApp
             NotifySettingsRefresh();
             _settingsWindow.ShowShellAnimGalleryForTest();
             SaveVisual(_settingsWindow, Path.Combine(outDir, "studio-case-gallery.png"));
-            using (var fs = File.Create(Path.Combine(outDir, "studio-case-gallery-all.png")))
+            foreach (bool vertGallery in new[] { false, true })
             {
-                var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
-                enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(_settingsWindow.GalleryImageForTest));
-                enc.Save(fs);
+                first.IsVertical = vertGallery;
+                NotifySettingsRefresh();
+                _settingsWindow.ShowShellAnimGalleryForTest();
+                using (var fs = File.Create(Path.Combine(outDir, vertGallery ? "studio-case-gallery-vertical.png" : "studio-case-gallery-all.png")))
+                {
+                    var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                    enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(_settingsWindow.GalleryImageForTest));
+                    enc.Save(fs);
+                }
             }
+            first.IsVertical = false;
             first.ShellAnimation = "Off";
             // Opt-in only: this captures real windows from the screen, which may show personal content.
             if (Environment.GetCommandLineArgs().Any(a => string.Equals(a, "--with-live-preview", StringComparison.OrdinalIgnoreCase)))

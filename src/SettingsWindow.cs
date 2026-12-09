@@ -2262,19 +2262,23 @@ namespace DockApp
             // Previews stay a little brighter than very soft docks, so each mode's character still shows.
             double bright = Math.Max(0.6, p.ShellAnimIntensity / 100.0);
             _animSampleSpeed = Math.Max(0.2, Math.Min(3.0, p.ShellAnimSpeedPercent / 100.0));
-            string sig = string.Join(",", keys) + "|" + amount + "|" + p.ShellAnimReverse + "|" + bright;
+            bool vert = p.IsVertical;
+            string sig = string.Join(",", keys) + "|" + amount + "|" + p.ShellAnimReverse + "|" + bright + "|" + vert;
             if (sig != _shellAnimGallerySig)
             {
                 _shellAnimGallerySig = sig;
                 var cols = keys.Select(k => NeonPreset.Get(k).Primary).ToList();
                 _shellAnimGallery.Children.Clear();
                 _shellAnimCards.Clear();
-                _shellAnimGallery.Children.Add(MakeShellAnimCard("Off", Localization.Text("Kapalı"), Localization.Text("Kasa sabit dolgusuyla kalır."), null));
+                // A vertical dock gets tall previews, so each mode shows as it will on that dock.
+                _shellAnimGallery.Columns = vert ? 6 : 2;
+                _shellAnimGallery.Children.Add(MakeShellAnimCard("Off", Localization.Text("Kapalı"), Localization.Text("Kasa sabit dolgusuyla kalır."), null, vert));
                 foreach (var m in ShellAnimInfo)
                 {
-                    var anim = new ShellAnimator(m[0], cols, false, 236, 46, 1.5,
-                        new ShellAnimOptions { Intensity = bright, Amount = amount, Reverse = p.ShellAnimReverse, NoIconLane = true });
-                    _shellAnimGallery.Children.Add(MakeShellAnimCard(m[0], Localization.Text(m[1]), Localization.Text(m[2]), anim));
+                    var anim = vert
+                        ? new ShellAnimator(m[0], cols, true, 46, 200, 1.5, new ShellAnimOptions { Intensity = bright, Amount = amount, Reverse = p.ShellAnimReverse, NoIconLane = true })
+                        : new ShellAnimator(m[0], cols, false, 236, 46, 1.5, new ShellAnimOptions { Intensity = bright, Amount = amount, Reverse = p.ShellAnimReverse, NoIconLane = true });
+                    _shellAnimGallery.Children.Add(MakeShellAnimCard(m[0], Localization.Text(m[1]), Localization.Text(m[2]), anim, vert));
                 }
             }
             string cur = ShellAnimator.IsOn(p.ShellAnimation) ? p.ShellAnimation : "Off";
@@ -2287,11 +2291,11 @@ namespace DockApp
             if (_shellAnimSectionValue != null) _shellAnimSectionValue.Text = ShellAnimName(cur);
         }
 
-        private Border MakeShellAnimCard(string key, string name, string desc, ShellAnimator anim)
+        private Border MakeShellAnimCard(string key, string name, string desc, ShellAnimator anim, bool vertical)
         {
             var preview = new Border
             {
-                Height = 46, CornerRadius = new CornerRadius(8), ClipToBounds = true,
+                Height = vertical ? 200 : 46, Width = vertical ? 46 : double.NaN, CornerRadius = new CornerRadius(vertical ? 14 : 8), ClipToBounds = true,
                 Background = anim != null ? (Brush)anim.Brush : BgSidebar,
                 BorderBrush = BdSubtle, BorderThickness = new Thickness(1)
             };
@@ -2300,13 +2304,17 @@ namespace DockApp
             else RegisterAnimSample(preview, anim);
             var body = new StackPanel();
             body.Children.Add(preview);
-            body.Children.Add(new TextBlock { Text = name, FontSize = 12.5, FontWeight = FontWeights.SemiBold, Foreground = FgPrimary, Margin = new Thickness(2, 7, 2, 1), TextTrimming = TextTrimming.CharacterEllipsis });
-            body.Children.Add(new TextBlock { Text = desc, FontSize = 11, Foreground = FgSecondary, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(2, 0, 2, 0), Height = 30 });
+            body.Children.Add(new TextBlock { Text = name, FontSize = vertical ? 11.5 : 12.5, FontWeight = FontWeights.SemiBold, Foreground = FgPrimary, Margin = new Thickness(2, 7, 2, 1),
+                TextWrapping = vertical ? TextWrapping.Wrap : TextWrapping.NoWrap, TextAlignment = vertical ? TextAlignment.Center : TextAlignment.Left,
+                Height = vertical ? 32 : double.NaN, TextTrimming = TextTrimming.CharacterEllipsis });
+            if (!vertical)
+                body.Children.Add(new TextBlock { Text = desc, FontSize = 11, Foreground = FgSecondary, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(2, 0, 2, 0), Height = 30 });
             var card = new Border
             {
                 CornerRadius = new CornerRadius(11), Padding = new Thickness(8), Margin = new Thickness(4),
                 Background = BgCard, BorderBrush = BdSubtle, BorderThickness = new Thickness(1.5), Cursor = Cursors.Hand, Child = body
             };
+            if (vertical) card.ToolTip = desc;
             card.MouseLeftButtonUp += (s, e) =>
             {
                 ApplyChoice(p => p.ShellAnimation = key);
