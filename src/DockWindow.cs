@@ -2127,8 +2127,8 @@ namespace DockApp
                     if (!_draggingWindow && !_reorderingIcon && Math.Sqrt(dx * dx + dy * dy) >= 7.0)
                     {
                         bool shiftHeld = (Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift;
-                        // Reordering and dragging an icon out to remove it both need the dock unlocked.
-                        if (!shiftHeld && !Profile.Locked && _pressedItemIndex >= 0 && _pressedItemIndex < Profile.Items.Count)
+                        // Reordering works on a locked dock too; only moving the dock and dragging an icon out to remove it need it unlocked.
+                        if (!shiftHeld && _pressedItemIndex >= 0 && _pressedItemIndex < Profile.Items.Count)
                         {
                             // Start live drag-to-reorder on the pressed shortcut!
                             _reorderingIcon = true;
@@ -2154,7 +2154,7 @@ namespace DockApp
                     if (_reorderingIcon && _reorderingIndex >= 0 && _reorderingIndex < _slotVisuals.Count)
                     {
                         UpdateCanvasHoverFromEvent(e);
-                        SetRemoveArmed(DistanceOutsideDock(cur.X / dpiX, cur.Y / dpiY) > RemoveDragDistance, cur.X / dpiX, cur.Y / dpiY);
+                        SetRemoveArmed(!Profile.Locked && DistanceOutsideDock(cur.X / dpiX, cur.Y / dpiY) > RemoveDragDistance, cur.X / dpiX, cur.Y / dpiY);
                         if (_removeArmed) return;
                         double mouseAxis = Profile.IsVertical ? _canvasMousePos.Y : _canvasMousePos.X;
                         TrySwapReorderedIcon(mouseAxis);
@@ -2202,10 +2202,10 @@ namespace DockApp
         {
             _pointerDown = true;
             _pressedItemIndex = -1;
-            _reorderingIcon = !Profile.Locked;
-            _reorderingIndex = _reorderingIcon ? index : -1;
+            _reorderingIcon = true;
+            _reorderingIndex = index;
             double x = Left + ActualWidth + distance, y = Top + ActualHeight / 2.0;
-            if (_reorderingIcon) SetRemoveArmed(DistanceOutsideDock(x, y) > RemoveDragDistance, x, y);
+            SetRemoveArmed(!Profile.Locked && DistanceOutsideDock(x, y) > RemoveDragDistance, x, y);
             OnShellMouseLeftButtonUp(this, null);
         }
 

@@ -33,7 +33,7 @@ namespace DockApp
         internal static readonly string[] Modes =
         {
             "Aurora", "Plasma", "Waves", "RgbFlow", "Marquee", "Breathe", "Sweep", "Visor", "Comet",
-            "Equalizer", "Fire", "Rain", "Bubbles", "Ripple", "Fireflies", "Stars", "Mosaic", "Mist", "Drift", "Snow", "Lanterns"
+            "Equalizer", "Fire", "Rain", "Bubbles", "Ripple", "Fireflies", "Stars", "Mosaic", "Lava", "GlassRain", "Sea", "Leaves"
         };
 
         internal static bool IsOn(string mode)
@@ -523,54 +523,96 @@ namespace DockApp
                         }
                     break;
                 }
-                case "Mist":
-                    // A few large, faint clouds of color wandering very slowly.
-                    AddBase(240);
-                    for (int i = 0, n = Count(3, 2, 6); i < n; i++)
-                    {
-                        WpfColor c = Cyc(i / (double)n);
-                        double r = Math.Max(Short * 1.3, Long * 0.32 / Math.Sqrt(_amount));
-                        var e = new EllipseGeometry(new WpfPoint(0, 0), r, r * 0.7);
-                        _ellipses.Add(e);
-                        Add(Glow(c, c, 95, 40), null, e);
-                    }
-                    break;
-                case "Drift":
+                case "Lava":
                 {
-                    // Soft color bands that slide along the case very slowly, like a sky at dusk.
-                    AddBase(245);
-                    _flow = new LinearGradientBrush { MappingMode = BrushMappingMode.Absolute, SpreadMethod = GradientSpreadMethod.Reflect };
-                    for (int i = 0; i < _cols.Length; i++)
-                        _flow.GradientStops.Add(new GradientStop(A(Dim(_cols[i], 0.85), (byte)150), i / (double)Math.Max(1, _cols.Length - 1)));
-                    Add(_flow, null, new RectangleGeometry(new Rect(0, 0, _w, _h)));
+                    // A lava lamp: big soft blobs rise and sink slowly in warm glowing liquid.
+                    var liquid = Down();
+                    liquid.GradientStops.Add(new GradientStop(Dim(_cols[0], 0.55), 0));
+                    liquid.GradientStops.Add(new GradientStop(Dim(_cols[_cols.Length - 1], 0.35), 1));
+                    Add(liquid, null, new RectangleGeometry(new Rect(0, 0, _w, _h)));
+                    for (int i = 0, n = Count(_vertical ? 4 : Math.Max(4, Math.Min(10, Long / 70.0)), 2, 20); i < n; i++)
+                    {
+                        WpfColor c = Lighter(Cyc(i / (double)n + 0.5), 0.2);
+                        double r = _vertical ? _w * (0.28 + rnd.NextDouble() * 0.12) : Math.Max(6.0, _h * (0.24 + rnd.NextDouble() * 0.12));
+                        var e = new EllipseGeometry(new WpfPoint(), r, r);
+                        var fill = new RadialGradientBrush();
+                        fill.GradientStops.Add(new GradientStop(A(Lighter(c, 0.35), (byte)245), 0));
+                        fill.GradientStops.Add(new GradientStop(A(c, (byte)235), 0.72));
+                        fill.GradientStops.Add(new GradientStop(A(c, (byte)0), 1));
+                        _ellipses.Add(e);
+                        _info.Add(new[] { (i + 0.5) / n + (rnd.NextDouble() - 0.5) * 0.4 / n, r, 0.10 + rnd.NextDouble() * 0.10, rnd.NextDouble() * 6.3 });
+                        Add(fill, null, e);
+                    }
                     break;
                 }
-                case "Snow":
-                    // Small soft flakes falling slowly down the screen and swaying.
-                    AddBase(245);
-                    for (int i = 0, n = Count(Math.Max(12, Math.Min(40, (_w * _h) / 700.0)), 5, 80); i < n; i++)
+                case "GlassRain":
+                {
+                    // Rain on a window: soft blurred lights behind the glass, drops that cling and now and then slide down.
+                    var behind = Down();
+                    behind.GradientStops.Add(new GradientStop(Dim(_cols[0], 0.45), 0));
+                    behind.GradientStops.Add(new GradientStop(Dim(_cols[_cols.Length - 1], 0.30), 1));
+                    Add(behind, null, new RectangleGeometry(new Rect(0, 0, _w, _h)));
+                    for (int i = 0, n = Count(Math.Max(4, Math.Min(10, Long / 60.0)), 2, 20); i < n; i++)
                     {
-                        WpfColor c = AuraColorMath.MixVibrant(Colors.White, Cyc(rnd.NextDouble()), 0.45);
-                        double r = 0.9 + rnd.NextDouble() * 1.6;
-                        var e = new EllipseGeometry(new WpfPoint(), r, r);
+                        WpfColor c = Lighter(Cyc(rnd.NextDouble()), 0.25);
+                        double r = Short * (0.35 + rnd.NextDouble() * 0.35);
+                        Add(Glow(c, c, 90, 45), null, new EllipseGeometry(new WpfPoint(rnd.NextDouble() * _w, rnd.NextDouble() * _h), r, r));
+                    }
+                    for (int i = 0, n = Count(Math.Max(14, Math.Min(50, (_w * _h) / 450.0)), 6, 100); i < n; i++)
+                    {
+                        double r = 1.2 + Math.Pow(rnd.NextDouble(), 2) * 3.2;
+                        var e = new EllipseGeometry(new WpfPoint(), r * 0.85, r);
+                        var fill = new RadialGradientBrush { GradientOrigin = new WpfPoint(0.35, 0.3) };
+                        fill.GradientStops.Add(new GradientStop(WpfColor.FromArgb(200, 255, 255, 255), 0));
+                        fill.GradientStops.Add(new GradientStop(WpfColor.FromArgb(60, 255, 255, 255), 0.6));
+                        fill.GradientStops.Add(new GradientStop(WpfColor.FromArgb(120, 255, 255, 255), 1));
                         _ellipses.Add(e);
-                        _info.Add(new[] { rnd.NextDouble(), 6 + rnd.NextDouble() * 10, rnd.NextDouble() * 400, r, rnd.NextDouble() * 6, 0.4 + rnd.NextDouble() * 0.6 });
-                        Add(new SolidColorBrush(A(c, (byte)(120 + 100 * (r - 0.9) / 1.6))), null, e);
+                        _info.Add(new[] { rnd.NextDouble() * _w, rnd.NextDouble() * _h, r, 0.05 + rnd.NextDouble() * 0.12, rnd.NextDouble() * 10 });
+                        Add(fill, null, e);
                     }
                     break;
-                case "Lanterns":
-                    // Warm glowing lights rising slowly up the screen, fading in and out.
-                    AddBase(245);
-                    for (int i = 0, n = Count(Math.Max(5, Math.Min(16, Long / 38.0)), 2, 32); i < n; i++)
+                }
+                case "Sea":
+                {
+                    // A calm sea: light sky, a low sun and slow layered waves with soft foam.
+                    var sky = Down();
+                    sky.GradientStops.Add(new GradientStop(Lighter(Dim(_cols[0], 0.8), 0.25), 0));
+                    sky.GradientStops.Add(new GradientStop(Dim(_cols[0], 0.55), 1));
+                    Add(sky, null, new RectangleGeometry(new Rect(0, 0, _w, _h)));
+                    Add(Glow(Lighter(_cols[_cols.Length - 1], 0.7), Lighter(_cols[_cols.Length - 1], 0.3), 230, 90), null,
+                        new EllipseGeometry(_vertical ? new WpfPoint(_w * 0.5, _h * 0.12) : new WpfPoint(_w * 0.82, _h * 0.3), Short * 0.45, Short * 0.45));
+                    for (int i = 0, n = 3; i < n; i++)
                     {
-                        WpfColor c = Cyc(i / (double)n + rnd.NextDouble() * 0.15);
-                        double r = Math.Max(6.0, Short * (0.20 + rnd.NextDouble() * 0.10));
-                        var e = new EllipseGeometry(new WpfPoint(), r, r);
-                        _ellipses.Add(e);
-                        _drawings.Add(Add(Glow(Lighter(c, 0.45), c, 240, 130), null, e));
-                        _info.Add(new[] { (i + 0.2 + rnd.NextDouble() * 0.6) / n, 4 + rnd.NextDouble() * 6, rnd.NextDouble() * 500, r, rnd.NextDouble() * 6 });
+                        var geo = new StreamGeometry();
+                        WpfColor c = Pal(1.0 - i / (n - 1.0));
+                        var lg = Down();
+                        lg.GradientStops.Add(new GradientStop(A(Dim(c, 0.75 - 0.12 * i), (byte)235), 0));
+                        lg.GradientStops.Add(new GradientStop(A(Dim(c, 0.40 - 0.06 * i), (byte)250), 1));
+                        _paths.Add(geo);
+                        _info.Add(new[] { 0.50 + 0.15 * i });
+                        Add(lg, new Pen(new SolidColorBrush(WpfColor.FromArgb(110, 255, 255, 255)), 1.2), geo);
                     }
                     break;
+                }
+                case "Leaves":
+                {
+                    // Leaves drifting down the screen, turning as they fall.
+                    var air = Down();
+                    air.GradientStops.Add(new GradientStop(Lighter(Dim(_cols[0], 0.55), 0.12), 0));
+                    air.GradientStops.Add(new GradientStop(Dim(_cols[_cols.Length - 1], 0.35), 1));
+                    Add(air, null, new RectangleGeometry(new Rect(0, 0, _w, _h)));
+                    for (int i = 0, n = Count(Math.Max(6, Math.Min(18, Long / 40.0)), 3, 36); i < n; i++)
+                    {
+                        WpfColor c = Lighter(Cyc(rnd.NextDouble()), 0.15);
+                        double r = Math.Max(3.0, Math.Min(9.0, Short * (0.10 + rnd.NextDouble() * 0.07)));
+                        var e = new EllipseGeometry(new WpfPoint(), r, r * 0.42) { Transform = new RotateTransform() };
+                        _ellipses.Add(e);
+                        _info.Add(new[] { rnd.NextDouble(), 7 + rnd.NextDouble() * 9, rnd.NextDouble() * 500, r, rnd.NextDouble() * 6.3, 0.6 + rnd.NextDouble() * 0.8 });
+                        var lg = new LinearGradientBrush(Lighter(c, 0.3), Dim(c, 0.7), 0);
+                        Add(lg, new Pen(new SolidColorBrush(A(Dim(c, 0.5), (byte)200)), 0.6), e);
+                    }
+                    break;
+                }
                 default:
                     AddBase(235);
                     break;
@@ -679,10 +721,11 @@ namespace DockApp
                     }
                     break;
                 case "Waves":
+                case "Sea":
                     for (int i = 0; i < _paths.Count; i++)
                     {
                         double baseLine = _info[i][0];
-                        double ph = t * (0.55 + 0.25 * i) * (i % 2 == 0 ? 1 : -1) + i * 1.3;
+                        double ph = t * (_mode == "Sea" ? 0.45 : 1.0) * (0.55 + 0.25 * i) * (i % 2 == 0 ? 1 : -1) + i * 1.3;
                         if (_vertical)
                         {
                             // A vertical dock fills like a glass of liquid: wavy surfaces stacked from the bottom.
@@ -878,45 +921,53 @@ namespace DockApp
                         _solids[i].Color = A(c, 26 + 190 * lit);
                     }
                     break;
-                case "Mist":
+                case "Lava":
                     for (int i = 0; i < _ellipses.Count; i++)
                     {
-                        double u = 0.5 + 0.45 * Math.Sin(t * (0.06 + 0.02 * i) + i * 2.3);
-                        double v = 0.5 + 0.35 * Math.Sin(t * (0.09 + 0.015 * i) + i * 1.1);
-                        _ellipses[i].Center = P(u, v);
+                        var info = _info[i];
+                        // Rise and sink between the bottom and the top of the screen, stretching a little while moving.
+                        double s = Math.Sin(t * info[2] + info[3]);
+                        double r = info[1];
+                        double up = 0.5 - 0.5 * s;
+                        double stretch = 1.0 + 0.18 * Math.Abs(Math.Cos(t * info[2] + info[3]));
+                        if (_vertical)
+                            _ellipses[i].Center = new WpfPoint(_w * (0.3 + 0.4 * (0.5 + 0.5 * Math.Sin(t * 0.07 + info[3]))), r + (_h - 2 * r) * (0.5 + 0.5 * Math.Sin(t * info[2] * 0.6 + info[3] + i * 1.3)));
+                        else
+                            _ellipses[i].Center = new WpfPoint(info[0] * _w + Math.Sin(t * 0.09 + info[3]) * r * 0.6, r * 0.6 + (_h - r * 1.2) * up);
+                        _ellipses[i].RadiusX = r / Math.Sqrt(stretch);
+                        _ellipses[i].RadiusY = r * stretch;
                     }
                     break;
-                case "Drift":
-                {
-                    double period = Math.Max(160.0, Long * 1.2);
-                    double off = t * 9.0 % (period * 2);
-                    if (_vertical) { _flow.StartPoint = new WpfPoint(0, off); _flow.EndPoint = new WpfPoint(0, off + period); }
-                    else { _flow.StartPoint = new WpfPoint(off, 0); _flow.EndPoint = new WpfPoint(off + period, 0); }
+                case "GlassRain":
+                    for (int i = 0; i < _ellipses.Count; i++)
+                    {
+                        var info = _info[i];
+                        // A drop holds still, then slides a stretch down the glass, then holds again.
+                        double phase = t * info[3] + info[4];
+                        double round = Math.Floor(phase), f = phase - round;
+                        double slide = f < 0.8 ? 0.0 : Math.Pow((f - 0.8) / 0.2, 2);
+                        double travel = _h + 2 * info[2];
+                        double y = (info[1] + (round + slide) * Math.Max(10.0, _h * 0.3)) % travel - info[2];
+                        _ellipses[i].Center = new WpfPoint(info[0], y);
+                    }
                     break;
-                }
-                case "Snow":
-                case "Lanterns":
-                {
-                    bool up = _mode == "Lanterns";
+                case "Leaves":
                     for (int i = 0; i < _ellipses.Count; i++)
                     {
                         var info = _info[i];
                         double r = info[3];
                         double travel = _h + 2 * r;
-                        double d = (info[2] + t * info[1]) % travel;
-                        double y = up ? _h + r - d : d - r;
-                        // Along a horizontal dock pieces are spread by their slot; along a vertical one they sway across.
-                        double x = info[0] * _w + Math.Sin(t * (up ? 0.5 : 0.8) + info[4]) * (up ? r * 0.6 : Math.Min(10.0, _w * 0.08));
-                        _ellipses[i].Center = new WpfPoint(x, y);
-                        if (up)
-                        {
-                            // Fade in at the bottom and out at the top.
-                            double f = d / travel;
-                            _drawings[i].Brush.Opacity = Math.Sin(f * Math.PI) * (0.75 + 0.25 * Math.Sin(t * 1.1 + info[4]));
-                        }
+                        double y = (info[2] + t * info[1]) % travel - r;
+                        double sway = _vertical ? Math.Min(12.0, _w * 0.15) : r * 2.2;
+                        double x = info[0] * _w + Math.Sin(t * info[5] + info[4]) * sway;
+                        var pt = new WpfPoint(x, y);
+                        _ellipses[i].Center = pt;
+                        var rot = (RotateTransform)_ellipses[i].Transform;
+                        rot.CenterX = pt.X;
+                        rot.CenterY = pt.Y;
+                        rot.Angle = 35 * Math.Sin(t * info[5] * 1.3 + info[4]) + info[4] * 57;
                     }
                     break;
-                }
             }
         }
     }
