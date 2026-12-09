@@ -253,6 +253,49 @@ namespace DockApp
             return shadow;
         }
 
+        /// <summary>Room around a baked icon for its shadow, in device-independent pixels.</summary>
+        private const double ShadowPad = 13.0;
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ImageSource, Dictionary<int, System.Windows.Media.Imaging.BitmapSource>> ShadowCache =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<ImageSource, Dictionary<int, System.Windows.Media.Imaging.BitmapSource>>();
+
+        /// <summary>
+        /// The icon with its shelf shadow drawn in, at twice the screen's resolution so it stays sharp when magnified.
+        /// Returns null if the picture cannot be made; the caller then falls back to the live shadow.
+        /// </summary>
+        internal System.Windows.Media.Imaging.BitmapSource ShadowedIcon(ImageSource src, double size)
+        {
+            if (src == null || size <= 0) return null;
+            double dpi = 1.0;
+            var ps = PresentationSource.FromVisual(this);
+            if (ps != null && ps.CompositionTarget != null) dpi = ps.CompositionTarget.TransformToDevice.M11;
+            double scale = Math.Max(1.0, dpi) * 2.0;
+            int key = (int)Math.Round(size * 4) * 1000 + (int)Math.Round(scale * 10);
+            var bySize = ShadowCache.GetOrCreateValue(src);
+            System.Windows.Media.Imaging.BitmapSource baked;
+            lock (bySize) { if (bySize.TryGetValue(key, out baked)) return baked; }
+            try
+            {
+                double full = size + 2 * ShadowPad;
+                var image = new Image { Source = src, Width = size, Height = size, Stretch = Stretch.Uniform, Effect = IconShadow, Margin = new Thickness(ShadowPad) };
+                RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+                var host = new Grid { Width = full, Height = full };
+                host.Children.Add(image);
+                host.Measure(new Size(full, full));
+                host.Arrange(new Rect(0, 0, full, full));
+                host.UpdateLayout();
+                int px = (int)Math.Ceiling(full * scale);
+                var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap(px, px, 96.0 * scale, 96.0 * scale, PixelFormats.Pbgra32);
+                rtb.Render(host);
+                rtb.Freeze();
+                lock (bySize) bySize[key] = rtb;
+                return rtb;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
         private double ShelfCross { get { return Math.Ceiling((Profile.IconSize + 8.0) * 1.21 + 11.0); } }
 
         public DockWindow(DockProfile profile, DockManager manager)
@@ -1193,8 +1236,46 @@ namespace DockApp
             return brush;
         }
 
+        private List<UIElement> _frameGlowHosts;
+        private bool _frameGlowAttached = true;
+
+        /// <summary>
+        /// Takes the frame glow off while it is invisible (glow set to 0, or a stealth light at rest). An effect still
+        /// costs a full blur on every frame even at zero opacity; nothing on screen changes.
+        /// </summary>
+        private void SetFrameGlowAttached(bool on)
+        {
+            if (_frameGlowHosts == null)
+            {
+                _frameGlowHosts = new List<UIElement>();
+                CollectFrameGlowHosts(this);
+                _frameGlowAttached = true;
+            }
+            if (on == _frameGlowAttached) return;
+            foreach (var host in _frameGlowHosts) host.Effect = on ? _auraFrameShadow : null;
+            _frameGlowAttached = on;
+        }
+
+        private void CollectFrameGlowHosts(DependencyObject d)
+        {
+            var u = d as UIElement;
+            if (u != null && u.Effect == _auraFrameShadow) _frameGlowHosts.Add(u);
+            int n = VisualTreeHelper.GetChildrenCount(d);
+            for (int i = 0; i < n; i++) CollectFrameGlowHosts(VisualTreeHelper.GetChild(d, i));
+        }
+
+        internal bool IconShadowBakedForTest(int i)
+        {
+            if (i < 0 || i >= _slotVisuals.Count || _slotVisuals[i].Img == null) return false;
+            var img = _slotVisuals[i].Img;
+            return img.Effect == null && img.Margin.Left < 0 && img.Source is System.Windows.Media.Imaging.BitmapSource;
+        }
+
+        internal int FrameGlowHostsForTest { get { return _frameGlowHosts == null ? -1 : _frameGlowHosts.Count(h => h.Effect != null); } }
+
         private void RenderShellAndFrameGeometry(ThemePalette theme, double w, double h)
         {
+            _frameGlowHosts = null;
             _decorCanvas.Width = w;
             _decorCanvas.Height = h;
             _decorCanvas.Children.Clear();
@@ -4026,16 +4107,23 @@ namespace DockApp
                     // Shelf icons keep their own silhouette; clipping cuts folders and round icons.
                     Clip = IsShelfBackdrop ? null : new RectangleGeometry(new Rect(0, 0, imgSz, imgSz), imgRad, imgRad)
                 };
+                var iconSource = NativeIcons.GetItemIcon(Profile.Items[i]);
+                // The shelf look gives each icon a soft drop shadow. It is drawn once into a picture instead of being a
+                // live effect: a live blur is redone on every frame the dock moves or glows, which costs far more.
+                var shadowed = IsShelfBackdrop ? ShadowedIcon(iconSource, imgSz) : null;
+                double shadowPad = shadowed != null ? ShadowPad : 0.0;
                 var img = new Image
                 {
-                    Width = imgSz,
-                    Height = imgSz,
-                    Stretch = Stretch.Uniform,
+                    Width = imgSz + 2 * shadowPad,
+                    Height = imgSz + 2 * shadowPad,
+                    Margin = new Thickness(-shadowPad),
+                    Stretch = Stretch.Fill,
                     HorizontalAlignment = HorizontalAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center,
-                    Source = NativeIcons.GetItemIcon(Profile.Items[i]),
-                    Effect = IsShelfBackdrop ? IconShadow : null
+                    Source = shadowed ?? iconSource,
+                    Effect = IsShelfBackdrop && shadowed == null ? IconShadow : null
                 };
+                if (shadowed == null) img.Stretch = Stretch.Uniform;
                 RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
                 iconClipBox.Child = img;
                 visualRoot.Children.Add(iconClipBox);
@@ -4529,7 +4617,19 @@ namespace DockApp
             if (!force && _binWasEmpty.HasValue && _binWasEmpty.Value == empty) return;
             _binWasEmpty = empty;
             if (idx < _slotVisuals.Count && _slotVisuals[idx].Img != null)
-                _slotVisuals[idx].Img.Source = NativeIcons.GetItemIcon(Profile.Items[idx]);
+            {
+                var img = _slotVisuals[idx].Img;
+                var src = NativeIcons.GetItemIcon(Profile.Items[idx]);
+                // A baked-shadow icon is drawn with room around it; keep the same look for the new picture.
+                if (img.Margin.Left < 0)
+                {
+                    var baked = ShadowedIcon(src, img.Width + 2 * img.Margin.Left);
+                    if (baked != null) { img.Source = baked; return; }
+                    RebuildVisuals();
+                    return;
+                }
+                img.Source = src;
+            }
         }
 
         internal int UpdateRunning(HashSet<string> runningNames)
@@ -5013,6 +5113,7 @@ namespace DockApp
                 double shadowFactor = isStealth ? Math.Min(1.15, peakAlpha) : Math.Min(1.25, Math.Max(0.75, peakAlpha));
                 _auraFrameShadow.BlurRadius = (10.0 + 15.0 * glowScale) * Math.Max(0.4, shadowFactor);
                 _auraFrameShadow.Opacity = Math.Min(1.0, 0.88 * glowScale * shadowFactor);
+                SetFrameGlowAttached(_auraFrameShadow.Opacity >= 0.01);
             }
 
             // 2. Drive each individual shortcut icon's addressable ring & indicator at its exact track coordinate u_i!

@@ -22,6 +22,21 @@ namespace DockApp
         private readonly uint ownPid = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
         private readonly System.Windows.Threading.DispatcherTimer gameTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         internal bool PauseRendering { get; private set; }
+        private bool _sessionLocked;
+
+        private void OnSessionSwitch(object sender, Microsoft.Win32.SessionSwitchEventArgs e)
+        {
+            bool locked;
+            if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionLock || e.Reason == Microsoft.Win32.SessionSwitchReason.ConsoleDisconnect) locked = true;
+            else if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionUnlock || e.Reason == Microsoft.Win32.SessionSwitchReason.ConsoleConnect) locked = false;
+            else return;
+            Application.Current.Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (_exiting || _sessionLocked == locked) return;
+                _sessionLocked = locked;
+                UpdateGameMode();
+            }));
+        }
 
         private readonly GameWatch _gameWatch = new GameWatch();
         /// <summary>True while a listed game keeps every dock hidden.</summary>
@@ -32,7 +47,8 @@ namespace DockApp
             bool shouldRun = Config.AutoGameMode || Config.GameApps.Count > 0;
             bool enabledChanged = gameTimer.IsEnabled != shouldRun;
             gameTimer.IsEnabled = shouldRun;
-            bool pause = GameMode.ShouldPause(Config.AutoGameMode, ownPid);
+            // Nothing is seen while the session is locked, so the docks stop drawing until it is unlocked.
+            bool pause = _sessionLocked || GameMode.ShouldPause(Config.AutoGameMode, ownPid);
             bool pauseChanged = pause != PauseRendering;
             PauseRendering = pause;
             if (pauseChanged)
@@ -116,6 +132,7 @@ namespace DockApp
             UpdateGameMode();
             SaveAll();
             gameTimer.Tick += (s, e) => UpdateGameMode();
+            Microsoft.Win32.SystemEvents.SessionSwitch += OnSessionSwitch;
             SetupTray();
             SpawnAllWindows();
             runningTimer.Tick += (s, e) => RefreshRunningDots();
@@ -611,6 +628,28 @@ namespace DockApp
                 for (int k = 0; k <= last; k++)
                     if (win.IconRevealForTest(k) != 1.0) throw new InvalidOperationException("Icons stayed hidden after turning the option off.");
                 win.IconRevealIgnoresScreenCursorForTest = false;
+                win.ApplyProfileAndRebuild(false);
+            }
+
+            // Light work: shelf icon shadows are drawn once into the picture, and an invisible frame glow is taken off.
+            {
+                string backBefore = first.CardBackdropMode, frameBefore = first.FrameStyle, lightBefore = first.ReactiveMode;
+                int glowBefore = first.AuraGlowPercent;
+                first.CardBackdropMode = "None";
+                win.ApplyProfileAndRebuild(false);
+                for (int k = 0; k < first.Items.Count; k++)
+                    if (!win.IconShadowBakedForTest(k)) throw new InvalidOperationException("Shelf icon " + k + " still draws its shadow live.");
+                first.FrameStyle = "DoubleNeonFrame";
+                first.ReactiveMode = "SpectrumWave";
+                first.AuraAffectFrame = true;
+                first.AuraGlowPercent = 0;
+                win.ApplyProfileAndRebuild(false);
+                for (int k = 0; k < 5; k++) win.StepFrame(1.0 / 60.0);
+                if (win.FrameGlowHostsForTest != 0) throw new InvalidOperationException("Frame glow stays on at zero glow.");
+                first.AuraGlowPercent = 80;
+                for (int k = 0; k < 5; k++) win.StepFrame(1.0 / 60.0);
+                if (win.FrameGlowHostsForTest <= 0) throw new InvalidOperationException("Frame glow did not come back.");
+                first.CardBackdropMode = backBefore; first.FrameStyle = frameBefore; first.ReactiveMode = lightBefore; first.AuraGlowPercent = glowBefore;
                 win.ApplyProfileAndRebuild(false);
             }
 
@@ -1920,6 +1959,7 @@ namespace DockApp
             if (_exiting) return;
             SaveAll();
             if (SaveFailed) { OpenSettings(null); return; }
+            Microsoft.Win32.SystemEvents.SessionSwitch -= OnSessionSwitch;
             _exiting = true;
             if (closeListener) ToggleShortcut.StopListener();
             gameTimer.Stop();
