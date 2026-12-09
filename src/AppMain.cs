@@ -653,6 +653,29 @@ namespace DockApp
                 if (Math.Abs(oa - ob) < 0.01 && ca == cb) throw new InvalidOperationException("Neighbouring icons twinkle in step.");
             }
 
+            // Ready-made looks change only the design and use keys that exist.
+            {
+                var keys = new HashSet<string>();
+                foreach (var d in DesignPreset.All)
+                {
+                    if (!keys.Add(d.Key)) throw new InvalidOperationException("Duplicate design preset " + d.Key);
+                    var prof = new DockProfile { Title = "Keep", IsVertical = true, Left = 12, Top = 34, VisibleSlots = 5, TrackLengthPx = 200, AutoHide = true };
+                    prof.Items = new List<DockItem> { new DockItem { Name = "A", Path = "C:\\a.exe" } };
+                    d.ApplyTo(prof);
+                    if (prof.Title != "Keep" || !prof.IsVertical || prof.Left != 12 || prof.Top != 34 || prof.VisibleSlots != 5 || !prof.AutoHide || prof.Items.Count != 1)
+                        throw new InvalidOperationException("Design preset " + d.Key + " touched more than the look.");
+                    if (!d.Matches(prof)) throw new InvalidOperationException("Design preset " + d.Key + " does not match itself.");
+                    if (ThemePalette.Get(d.Theme).Key != d.Theme) throw new InvalidOperationException("Design preset " + d.Key + " has unknown theme.");
+                    if (FrameStylePreset.Get(d.FrameStyle).Key != d.FrameStyle) throw new InvalidOperationException("Design preset " + d.Key + " has unknown frame.");
+                    if (!AuraModePreset.All.Any(m => m.Key == d.ReactiveMode)) throw new InvalidOperationException("Design preset " + d.Key + " has unknown light.");
+                    if (!IconRimPreset.All.Any(m => m.Key == d.IconRimMode)) throw new InvalidOperationException("Design preset " + d.Key + " has unknown rim.");
+                    if (!EffectPreset.All.Any(m => m.Key == d.EffectMode)) throw new InvalidOperationException("Design preset " + d.Key + " has unknown effect.");
+                    if (d.ShellAnimation != "Off" && !ShellAnimator.Modes.Contains(d.ShellAnimation)) throw new InvalidOperationException("Design preset " + d.Key + " has unknown animation.");
+                    foreach (var c in d.AuraColors.Concat(d.IconRimColors).Concat(d.ShellAnimColors ?? new string[0]).Concat(new[] { d.NeonColor }))
+                        if (!c.StartsWith("#") && NeonPreset.Get(c).Key != c) throw new InvalidOperationException("Design preset " + d.Key + " has unknown color " + c);
+                }
+            }
+
             // Random twinkle colors: no jumps, every color shows up, a glow never repeats the previous one,
             // and with four or more colors neighbouring icons are never bright in the same color.
             {
@@ -1419,6 +1442,9 @@ namespace DockApp
             SaveVisual(_settingsWindow, Path.Combine(outDir, "studio-case-folded.png"));
             _settingsWindow.ToggleShellAnimGalleryForTest();
             first.ShellAnimation = "Off";
+            _settingsWindow.ShowDesignPresetsForTest(true);
+            SaveVisual(_settingsWindow, Path.Combine(outDir, "studio-design-presets.png"));
+            _settingsWindow.ShowDesignPresetsForTest(false);
             // Opt-in only: this captures real windows from the screen, which may show personal content.
             if (Environment.GetCommandLineArgs().Any(a => string.Equals(a, "--with-live-preview", StringComparison.OrdinalIgnoreCase)))
                 CaptureWindowPreview(Path.Combine(outDir, "window-preview.png"));

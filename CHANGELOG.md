@@ -2,7 +2,9 @@
 
 ## Unreleased
 
+- Twelve ready-made looks at the top of the Appearance page, from bold neon to calm pastels. Picking one changes only the design; shortcuts, position, name and orientation stay.
 - Option lists stay open after a pick and close only when you fold them.
+- The Studio header keeps one main button, New Dock; apps are added from the Shortcuts page.
 
 ## 0.2.0 (2026-12-09)
 

@@ -391,35 +391,17 @@ namespace DockApp
             var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
             Grid.SetColumn(actions, 1);
             row.Children.Add(actions);
-            var addApp = MakeToolbarBtn(Localization.Text("+ Uygulama"), true, () =>
+            // Apps are added from the Shortcuts page; the header keeps one clear primary action: a new dock.
+            var addDockBtn = MakeToolbarBtn(Localization.Text("+ Yeni Dock"), true, () =>
             {
-                var dock = _manager.GetWindow(_selectedId);
-                if (dock != null) dock.PickAndAddStartApp();
-            });
-            addApp.Margin = new Thickness(0, 0, 4, 0);
-            addApp.Padding = new Thickness(11, 4, 11, 4);
-            addApp.Tag = new CornerRadius(12);
-            addApp.VerticalAlignment = VerticalAlignment.Center;
-            actions.Children.Add(addApp);
-            var addDockBtn = new Border
-            {
-                Background = WpfBrushes.Transparent,
-                CornerRadius = new CornerRadius(5),
-                Padding = new Thickness(8, 4, 8, 4),
-                Margin = new Thickness(6, 0, 0, 0),
-                Cursor = Cursors.Hand,
-                ToolTip = Localization.Text("Yeni Dock Oluştur"),
-                Child = new TextBlock { Text = Localization.Text("+ Yeni Dock"), FontSize = 11.5, FontWeight = FontWeights.Normal, Foreground = FgPrimary }
-            };
-            addDockBtn.MouseEnter += (s, e) => addDockBtn.Background = BgCardHov;
-            addDockBtn.MouseLeave += (s, e) => addDockBtn.Background = WpfBrushes.Transparent;
-            addDockBtn.MouseLeftButtonDown += (s, e) => e.Handled = true;
-            addDockBtn.MouseLeftButtonUp += (s, e) =>
-            {
-                e.Handled = true;
                 string id = _manager.CreateNewDockPrompt();
                 if (id != null) RefreshAll(id);
-            };
+            });
+            addDockBtn.Margin = new Thickness(0, 0, 4, 0);
+            addDockBtn.Padding = new Thickness(11, 4, 11, 4);
+            addDockBtn.Tag = new CornerRadius(12);
+            addDockBtn.VerticalAlignment = VerticalAlignment.Center;
+            addDockBtn.ToolTip = Localization.Text("Yeni Dock Oluştur");
             actions.Children.Add(addDockBtn);
 
             var delDockBtn = new Border
@@ -802,6 +784,17 @@ namespace DockApp
                 }
                 ApplyChoice(p => { p.ShellFillMode = key; p.ShellFillColor = color; });
             });
+            // Ready-made looks first: one click changes only the design, never the shortcuts or the dock's place.
+            var designChoices = new List<Choice> { new Choice("Custom", Localization.Text("Kendi tasarımın"), Localization.Text("Hazır tasarımlardan birini seç; kısayolların, konumun ve Dock adı değişmez.")) };
+            designChoices.AddRange(DesignPreset.All.Select(d => new Choice(d.Key, Localization.Text(d.Name), Localization.Text(d.Description))));
+            _designChoice = new ChoiceField(Localization.Text("Hazır tasarım"), DesignSample, designChoices, key =>
+            {
+                var preset = DesignPreset.All.FirstOrDefault(d => d.Key == key);
+                if (preset == null) return;
+                ApplyChange(p => preset.ApplyTo(p), false);
+                LoadProfileIntoForm(SelectedProfile());
+            });
+            stack.Children.Add(_designChoice.Root);
             stack.Children.Add(MakeCollapsibleSection(Localization.Text("Tema"), "ThemeGallery", BuildThemeGallery(), out _themeSectionValue));
 
             var harmony = new DockPanel { Margin = new Thickness(10, 2, 10, 12) };
@@ -2047,6 +2040,26 @@ namespace DockApp
             return bd;
         }
 
+        private ChoiceField _designChoice;
+
+        /// <summary>Small preview of a ready-made look: its colors as a soft gradient in the frame's shape.</summary>
+        private static FrameworkElement DesignSample(string key)
+        {
+            var preset = DesignPreset.All.FirstOrDefault(d => d.Key == key);
+            if (preset == null)
+                return new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(9), BorderBrush = BdSubtle, BorderThickness = new Thickness(1.5), Background = BgSidebar,
+                    Child = new TextBlock { Text = "✎", Foreground = FgSecondary, FontSize = 15, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
+            var cols = preset.PreviewColors.Select(c => NeonPreset.Get(c).Primary).ToList();
+            var grad = new LinearGradientBrush { StartPoint = new WpfPoint(0, 0), EndPoint = new WpfPoint(1, 1) };
+            for (int i = 0; i < cols.Count; i++) grad.GradientStops.Add(new GradientStop(cols[i], cols.Count == 1 ? 0 : i / (double)(cols.Count - 1)));
+            var dots = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            for (int i = 0; i < 3; i++)
+                dots.Children.Add(new Border { Width = 7, Height = 7, Margin = new Thickness(1.5, 0, 1.5, 0), CornerRadius = new CornerRadius(preset.IconShape == "Circle" ? 3.5 : 2),
+                    Background = new SolidColorBrush(WpfColor.FromArgb(225, 245, 245, 250)) });
+            return new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(9), Background = grad, Child = dots,
+                BorderBrush = new SolidColorBrush(WpfColor.FromArgb(70, 255, 255, 255)), BorderThickness = new Thickness(1) };
+        }
+
         private void ApplyChoice(Action<DockProfile> mutate)
         {
             ApplyChange(mutate, false);
@@ -2740,6 +2753,8 @@ namespace DockApp
                     BorderBrush = border, BorderThickness = new Thickness(1), Padding = padding, Cursor = Cursors.Hand };
             }
 
+            internal void ExpandForTest(bool expanded) { Expand(expanded); }
+
             private void Expand(bool expanded)
             {
                 _optionsHost.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
@@ -2937,6 +2952,15 @@ namespace DockApp
             ExpandShellAnimGallery(_shellAnimGalleryHost.Visibility != Visibility.Visible);
             UpdateLayout();
             _shellAnimHeader.BringIntoView();
+            UpdateLayout();
+        }
+
+        internal void ShowDesignPresetsForTest(bool open)
+        {
+            SwitchTab(0);
+            _designChoice.ExpandForTest(open);
+            UpdateLayout();
+            _designChoice.Root.BringIntoView();
             UpdateLayout();
         }
 
@@ -3249,6 +3273,8 @@ namespace DockApp
         {
             if (p == null) return;
             _frameChoice.Select(p.FrameStyle, "ThemeDefault");
+            var look = DesignPreset.All.FirstOrDefault(d => d.Matches(p));
+            _designChoice.Select(look == null ? "Custom" : look.Key, "Custom");
             _themeChoice.Select(p.Theme, ThemePalette.Get(p.Theme).Key);
             MarkThemeCard(p.Theme);
             _shapeChoice.Select(p.IconShape, "Auto");
