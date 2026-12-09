@@ -1,9 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-09)
 
 - New icon-rim mode, Icons Appear on Approach: icons and their rims stay hidden and only the case shows; the icons nearest the pointer fade in with rims in your colors.
-- Case animations are now a quiet background by default: colors are muted and the lane under the icons is shaded. A new strength setting (very soft, soft, medium, vivid) brings back the bright look.
+- Case animations are now a quiet background by default: colors are muted and the lane under the icons is shaded. A brightness setting brings back the bright look.
 - Three new case animations in your own colors: fireflies, color waves and a light sweep.
 - Case animations have their own colors, picked right under the animation on the Appearance page. Existing docks start from their case light colors.
 - Eight more case animations that look clearly different: scanner, comet, equalizer, flames, bubbles, ripples, neon stripes and mosaic.
@@ -13,7 +13,7 @@
 - Twenty-five ready-made color palettes, such as northern lights, galaxy, lava, sakura, synthwave and rainbow. They work for the case light, the icon rims and the case animation.
 - Color Twinkle picks each glow's color at random instead of walking the colors in order, and neighbouring icons avoid fading into the same color.
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-09)
 
 First public release.
 
