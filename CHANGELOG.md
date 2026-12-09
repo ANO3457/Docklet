@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.5 (2026-12-09)
+
+- Another check that automatic updates work. No other changes from 0.2.4.
+
 ## 0.2.4 (2026-12-09)
 
 - Checks that automatic updates work end to end. No other changes from 0.2.3.
