@@ -1,0 +1,41 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        shell: pwsh
+        run: ./build.ps1
+
+      - name: Selftest
+        shell: pwsh
+        run: |
+          foreach ($lang in @('', '--english', '--german', '--spanish')) {
+            $argList = @('--selftest')
+            if ($lang) { $argList += $lang }
+            $p = Start-Process ./build/Docklet.exe -ArgumentList $argList -PassThru -Wait
+            if ($p.ExitCode -ne 0) {
+              Get-Content "$env:TEMP/dock_selftest_err.txt" -ErrorAction SilentlyContinue
+              throw "Selftest failed ($lang): exit $($p.ExitCode)"
+            }
+            "Selftest passed $lang"
+          }
+
+      - name: Package
+        shell: pwsh
+        run: ./package.ps1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Docklet-windows
+          path: dist/*.zip

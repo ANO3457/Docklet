@@ -1,0 +1,15 @@
+# Changelog
+
+## 0.1.0 (unreleased)
+
+First public release.
+
+- Several horizontal or vertical docks, each with its own theme, frame, lighting and shortcuts.
+- A magnify effect with a launch bounce, plus tiles, a 3D wheel and other icon effects.
+- Running-app dots, recent files and folder contents in the right-click menu.
+- More than twenty themes in a gallery, including retro glass, blue bar and brushed metal looks, and a theme that follows Windows light or dark mode and accent color.
+- Wallpaper tint, edge auto-hide and night dimming.
+- Game mode that pauses animations during full-screen games and can hide or close Docklet for listed games.
+- A global shortcut that fully closes and reopens Docklet.
+- Studio editor with a live preview, picture-card options and theme gallery.
+- English, Turkish, German and Spanish.
