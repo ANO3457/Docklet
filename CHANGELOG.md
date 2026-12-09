@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Twelve ready-made looks at the top of the Appearance page, from bold neon to calm pastels. Picking one changes only the design; shortcuts, position, name and orientation stay.
+- Eighteen ready-made looks at the top of the Appearance page: lively neon, aurora, retro and matrix looks, and calm pastels. A Random card at the end rolls a whole new look, colors included, on every click. Save your own look under a name and it joins the list. Picking one changes only the design; shortcuts, position, name and orientation stay.
 - Option lists stay open after a pick and close only when you fold them.
 - The Studio header keeps one main button, New Dock; apps are added from the Shortcuts page.
 

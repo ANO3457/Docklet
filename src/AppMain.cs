@@ -676,6 +676,41 @@ namespace DockApp
                 }
             }
 
+            // Random looks keep the dock's own things and always use valid keys; saved looks survive the settings file.
+            {
+                var rnd = new Random(7);
+                var themes = new HashSet<string>();
+                for (int n = 0; n < 300; n++)
+                {
+                    var prof = new DockProfile { Title = "Keep", Left = 5, Top = 6, IsVertical = true };
+                    prof.Items = new List<DockItem> { new DockItem { Name = "A", Path = "C:\\a.exe" } };
+                    DesignPreset.Randomize(prof, rnd);
+                    themes.Add(prof.Theme);
+                    if (prof.Title != "Keep" || prof.Items.Count != 1 || prof.Left != 5 || !prof.IsVertical) throw new InvalidOperationException("Random look touched more than the look.");
+                    if (ThemePalette.Get(prof.Theme).Key != prof.Theme || FrameStylePreset.Get(prof.FrameStyle).Key != prof.FrameStyle ||
+                        !AuraModePreset.All.Any(m => m.Key == prof.ReactiveMode) || !IconRimPreset.All.Any(m => m.Key == prof.IconRimMode) ||
+                        !EffectPreset.All.Any(m => m.Key == prof.EffectMode) || (prof.ShellAnimation != "Off" && !ShellAnimator.Modes.Contains(prof.ShellAnimation)))
+                        throw new InvalidOperationException("Random look picked an unknown option.");
+                    foreach (var c in prof.AuraColors.Concat(prof.IconRimColors).Concat(prof.ShellAnimColors))
+                        if (c.Length != 7 || NeonPreset.Get(c).Key == null) throw new InvalidOperationException("Random look made a bad color " + c);
+                    if (prof.AuraColors.Count < 2 || prof.IconRimColors.Count < 2) throw new InvalidOperationException("Random look has too few colors.");
+                }
+                if (themes.Count < 10) throw new InvalidOperationException("Random look keeps picking the same themes.");
+
+                var source = new DockProfile { Title = "Src" };
+                DesignPreset.Randomize(source, rnd);
+                var saved = DesignPreset.FromProfile("Benim", source);
+                var json = new System.Web.Script.Serialization.JavaScriptSerializer();
+                var cfg = new AppConfig { SavedDesigns = new List<DesignPreset> { saved } };
+                var back = json.Deserialize<AppConfig>(json.Serialize(cfg)).SavedDesigns[0];
+                if (!back.IsUsable || back.Name != "Benim" || back.Key != saved.Key) throw new InvalidOperationException("Saved look did not survive the settings file.");
+                var target = new DockProfile { Title = "Other" };
+                target.Items = new List<DockItem>();
+                back.ApplyTo(target);
+                if (!back.Matches(target) || !DesignPreset.FromProfile("x", target).Matches(source) || target.Title != "Other" || target.ShellAnimReverse != source.ShellAnimReverse)
+                    throw new InvalidOperationException("Saved look does not bring back the same design.");
+            }
+
             // Random twinkle colors: no jumps, every color shows up, a glow never repeats the previous one,
             // and with four or more colors neighbouring icons are never bright in the same color.
             {
@@ -1442,6 +1477,7 @@ namespace DockApp
             SaveVisual(_settingsWindow, Path.Combine(outDir, "studio-case-folded.png"));
             _settingsWindow.ToggleShellAnimGalleryForTest();
             first.ShellAnimation = "Off";
+            _settingsWindow.SaveDesignAs(first, "Benim tasarımım");
             _settingsWindow.ShowDesignPresetsForTest(true);
             SaveVisual(_settingsWindow, Path.Combine(outDir, "studio-design-presets.png"));
             _settingsWindow.ShowDesignPresetsForTest(false);

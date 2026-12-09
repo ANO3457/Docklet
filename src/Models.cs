@@ -293,6 +293,8 @@ namespace DockApp
         public string GameAction { get; set; }
         /// <summary>Studio sections the user folded away (for example "ThemeGallery").</summary>
         public List<string> CollapsedSections { get; set; }
+        /// <summary>Looks the user saved from their own docks; they show up among the ready-made looks.</summary>
+        public List<DesignPreset> SavedDesigns { get; set; }
 
         public AppConfig()
         {

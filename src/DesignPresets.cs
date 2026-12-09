@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Web.Script.Serialization;
 
 namespace DockApp
 {
@@ -21,8 +22,16 @@ namespace DockApp
         public double OpacityPercent = 100;
         public string NeonColor, IconRimMode, IndicatorColor = "Auto";
         public string[] IconRimColors;
+        public bool ShellAnimReverse;
+        public string FrameCustomColor = "Auto";
+
+        /// <summary>Key of the look that rolls everything at random on each click.</summary>
+        public const string RandomKey = "Random";
+        /// <summary>Saved looks have keys that start with this.</summary>
+        public const string SavedPrefix = "Saved-";
 
         /// <summary>The colors that best show this look in a small preview.</summary>
+        [ScriptIgnore]
         public IEnumerable<string> PreviewColors
         {
             get { return ShellAnimation != "Off" && ShellAnimColors != null ? ShellAnimColors : AuraColors; }
@@ -40,9 +49,9 @@ namespace DockApp
             p.ShellAnimSpeedPercent = ShellAnimSpeedPercent;
             p.ShellAnimIntensity = ShellAnimIntensity;
             p.ShellAnimAmount = ShellAnimAmount;
-            p.ShellAnimReverse = false;
+            p.ShellAnimReverse = ShellAnimReverse;
             p.ShellAnimColors = (ShellAnimColors ?? AuraColors).ToList();
-            p.FrameCustomColor = "Auto";
+            p.FrameCustomColor = string.IsNullOrEmpty(FrameCustomColor) ? "Auto" : FrameCustomColor;
             p.IconShape = IconShape;
             p.CardBackdropMode = CardBackdropMode;
             p.EffectMode = EffectMode;
@@ -61,6 +70,102 @@ namespace DockApp
             p.IconRimMode = IconRimMode;
             p.IconRimColors = IconRimColors.ToList();
             p.IndicatorColor = IndicatorColor;
+        }
+
+        /// <summary>Captures a dock's current look under a name, without its shortcuts or place.</summary>
+        public static DesignPreset FromProfile(string name, DockProfile p)
+        {
+            Func<List<string>, string[]> copy = l => (l == null || l.Count == 0) ? new[] { "Violet", "Cyan" } : l.ToArray();
+            return new DesignPreset
+            {
+                Key = SavedPrefix + Guid.NewGuid().ToString("N").Substring(0, 10), Name = name, Description = "",
+                Theme = p.Theme, FrameStyle = p.FrameStyle, ShellFillMode = p.ShellFillMode, ShellFillColor = p.ShellFillColor,
+                GradientStart = p.GradientStart, GradientEnd = p.GradientEnd,
+                ShellAnimation = string.IsNullOrEmpty(p.ShellAnimation) ? "Off" : p.ShellAnimation, ShellAnimSpeedPercent = p.ShellAnimSpeedPercent,
+                ShellAnimIntensity = p.ShellAnimIntensity, ShellAnimAmount = p.ShellAnimAmount, ShellAnimReverse = p.ShellAnimReverse,
+                ShellAnimColors = copy(p.ShellAnimColors), FrameCustomColor = p.FrameCustomColor,
+                IconShape = p.IconShape, CardBackdropMode = p.CardBackdropMode, EffectMode = p.EffectMode, ReactiveMode = p.ReactiveMode,
+                AuraColors = copy(p.AuraColors), AuraSpeedPercent = p.AuraSpeedPercent, AuraGlowPercent = p.AuraGlowPercent,
+                OpacityPercent = p.OpacityPercent, NeonColor = p.NeonColor, IconRimMode = p.IconRimMode,
+                IconRimColors = copy(p.IconRimColors), IndicatorColor = p.IndicatorColor
+            };
+        }
+
+        /// <summary>True when a saved look still has everything it needs to be applied.</summary>
+        public bool IsUsable
+        {
+            get
+            {
+                return !string.IsNullOrEmpty(Key) && !string.IsNullOrWhiteSpace(Name) && Theme != null && FrameStyle != null && ShellFillMode != null &&
+                    IconShape != null && CardBackdropMode != null && EffectMode != null && ReactiveMode != null && IconRimMode != null &&
+                    AuraColors != null && AuraColors.Length > 0 && IconRimColors != null && IconRimColors.Length > 0;
+            }
+        }
+
+        private static readonly string[] FillModes = { "Theme", "Transparent", "Smoked", "Custom", "TwoTone", "Dotted", "Carbon", "Aurora", "Frost", "Blueprint", "Wallpaper" };
+        private static readonly string[] Shapes = { "Auto", "Sharp", "Soft", "Squircle", "Pebble", "Circle" };
+        private static readonly string[] Backdrops = { "None", "Auto", "TintedGlass", "Frosted", "Transparent", "AccentFill", "Outline", "Pearl" };
+
+        /// <summary>
+        /// Rolls a whole new look: theme, frame, case, animation, lights, rims, motion and every color. Colors are
+        /// built around one random hue so the result still holds together.
+        /// </summary>
+        public static void Randomize(DockProfile p, Random rnd)
+        {
+            Func<string[], string> pick = a => a[rnd.Next(a.Length)];
+            double baseHue = rnd.NextDouble() * 360;
+            double[] offsets = pick(new[] { "analog", "triad", "split", "complement", "rainbow" }) == "analog" ? new[] { 0.0, 30, 60, -30 }
+                : rnd.Next(4) == 0 ? new[] { 0.0, 120, 240 } : rnd.Next(3) == 0 ? new[] { 0.0, 150, 210 } : rnd.Next(2) == 0 ? new[] { 0.0, 180, 20 } : new[] { 0.0, 60, 120, 180, 240, 300 };
+            Func<int, List<string>> colors = n =>
+            {
+                var list = new List<string>();
+                for (int i = 0; i < n; i++)
+                    list.Add(Hsv(baseHue + offsets[i % offsets.Length] + rnd.Next(-12, 13), 0.55 + rnd.NextDouble() * 0.4, 0.8 + rnd.NextDouble() * 0.2));
+                return list;
+            };
+            p.Theme = ThemePalette.All[rnd.Next(ThemePalette.All.Length)].Key;
+            p.FrameStyle = FrameStylePreset.All[rnd.Next(FrameStylePreset.All.Length)].Key;
+            p.ShellFillMode = pick(FillModes);
+            p.ShellFillColor = Hsv(baseHue, 0.5, 0.12 + rnd.NextDouble() * 0.12);
+            p.GradientStart = Hsv(baseHue, 0.6, 0.35);
+            p.GradientEnd = Hsv(baseHue + offsets[1], 0.6, 0.3);
+            p.ShellAnimation = rnd.Next(6) == 0 ? "Off" : ShellAnimator.Modes[rnd.Next(ShellAnimator.Modes.Length)];
+            p.ShellAnimSpeedPercent = rnd.Next(40, 161);
+            p.ShellAnimIntensity = rnd.Next(35, 81);
+            p.ShellAnimAmount = rnd.Next(60, 151);
+            p.ShellAnimReverse = rnd.Next(2) == 0;
+            p.ShellAnimColors = colors(rnd.Next(2, 6));
+            p.FrameCustomColor = "Auto";
+            p.IconShape = pick(Shapes);
+            p.CardBackdropMode = pick(Backdrops);
+            p.EffectMode = EffectPreset.All[rnd.Next(EffectPreset.All.Length)].Key;
+            var lights = AuraModePreset.All.Where(m => m.Key != "Off").ToArray();
+            p.ReactiveMode = lights[rnd.Next(lights.Length)].Key;
+            p.AuraColors = colors(rnd.Next(2, 6));
+            p.ReactiveColorA = p.AuraColors[0];
+            p.ReactiveColorB = p.AuraColors[1];
+            p.AuraSpeedPercent = rnd.Next(40, 151);
+            p.AuraGlowPercent = rnd.Next(10, 81);
+            p.AuraAffectFrame = true;
+            p.AuraAffectIcons = true;
+            p.OpacityPercent = rnd.Next(88, 101);
+            var rims = IconRimPreset.All.Select(m => m.Key).ToArray();
+            p.IconRimMode = rims[rnd.Next(rims.Length)];
+            p.IconRimColors = colors(rnd.Next(2, 5));
+            p.NeonEnabled = p.IconRimMode != "None" && p.IconRimMode != "ThemeStatic";
+            p.NeonColor = p.IconRimColors[0];
+            p.IconThemeTint = "Off";
+            p.IndicatorColor = p.AuraColors[0];
+        }
+
+        private static string Hsv(double h, double s, double v)
+        {
+            h = ((h % 360) + 360) % 360;
+            double c = v * s, x = c * (1 - Math.Abs((h / 60) % 2 - 1)), m = v - c;
+            double r = 0, g = 0, b = 0;
+            if (h < 60) { r = c; g = x; } else if (h < 120) { r = x; g = c; } else if (h < 180) { g = c; b = x; }
+            else if (h < 240) { g = x; b = c; } else if (h < 300) { r = x; b = c; } else { r = c; b = x; }
+            return string.Format("#{0:X2}{1:X2}{2:X2}", (int)Math.Round((r + m) * 255), (int)Math.Round((g + m) * 255), (int)Math.Round((b + m) * 255));
         }
 
         /// <summary>True when the dock already looks exactly like this preset.</summary>
@@ -132,6 +237,67 @@ namespace DockApp
                 ShellAnimColors = new[] { "#2E1A87", "#7B2CBF", "#C77DFF", "#48BFE3", "#F72585" },
                 AuraColors = new[] { "CyberRGB", "#8848DA", "#C854FE" }, AuraSpeedPercent = 51, OpacityPercent = 94,
                 NeonColor = "CyberRGB", IconRimMode = "ApproachReveal", IconRimColors = new[] { "CyberRGB", "Amber", "CyberRGB", "Amber" }, IndicatorColor = "Gold"
+            },
+            // Lively looks: brighter colors and more movement.
+            new DesignPreset
+            {
+                Key = "NeonParty", Name = "Neon parti", Description = "Akan RGB kasa, dönen gökkuşağı kenarlar ve nabız gibi atan neon ışık.",
+                Theme = "CyberHUD", FrameStyle = "DoubleNeonFrame", ShellFillMode = "Smoked", ShellFillColor = "#544568",
+                GradientStart = "#544568", GradientEnd = "#204B66", IconShape = "Squircle", CardBackdropMode = "None",
+                EffectMode = "CrispPop", ReactiveMode = "CyberPulse",
+                ShellAnimation = "RgbFlow", ShellAnimSpeedPercent = 120, ShellAnimIntensity = 60, ShellAnimColors = new[] { "#00F0FF", "#FF2BD6", "#7C3AED" },
+                AuraColors = new[] { "LaserCyan", "Magenta", "Ultraviolet" }, AuraSpeedPercent = 120, AuraGlowPercent = 60,
+                NeonColor = "LaserCyan", IconRimMode = "RainbowSpin", IconRimColors = new[] { "LaserCyan", "Magenta" }, IndicatorColor = "LaserCyan"
+            },
+            new DesignPreset
+            {
+                Key = "AuroraDance", Name = "Kuzey ışığı dansı", Description = "Kapsülde dalgalanan kuzey ışıkları, dalga hareketi ve kuyruklu kenarlar.",
+                Theme = "ArcticAurora", FrameStyle = "CapsulePill", ShellFillMode = "Theme", ShellFillColor = "#544568",
+                GradientStart = "#544568", GradientEnd = "#204B66", IconShape = "Circle", CardBackdropMode = "None",
+                EffectMode = "MacWave", ReactiveMode = "AuroraBorealis",
+                ShellAnimation = "Aurora", ShellAnimIntensity = 65, ShellAnimColors = new[] { "#00F5A0", "#00D9F5", "#7B61FF", "#C3F0CA" },
+                AuraColors = new[] { "AuroraRGB", "AquaMint", "Violet" }, AuraGlowPercent = 55,
+                NeonColor = "AquaMint", IconRimMode = "CometTail", IconRimColors = new[] { "AquaMint", "Violet" }, IndicatorColor = "AquaMint"
+            },
+            new DesignPreset
+            {
+                Key = "RetroWave", Name = "Retro dalga", Description = "Mor-pembe geçişli zırh kasa, müziğe oynar gibi ekolayzer ve ikiz kuyruklu yıldız.",
+                Theme = "Synthwave", FrameStyle = "HexTech", ShellFillMode = "TwoTone", ShellFillColor = "#544568",
+                GradientStart = "#2B1055", GradientEnd = "#D53A9D", IconShape = "Soft", CardBackdropMode = "None",
+                EffectMode = "Hybrid3DWave", ReactiveMode = "PrismChase",
+                ShellAnimation = "Equalizer", ShellAnimSpeedPercent = 110, ShellAnimIntensity = 65, ShellAnimColors = new[] { "#FF6AD5", "#C774E8", "#AD8CFF", "#8795E8", "#94D0FF" },
+                AuraColors = new[] { "HotPink", "Violet", "ElectricBlue" }, AuraGlowPercent = 50,
+                NeonColor = "HotPink", IconRimMode = "TwinComet", IconRimColors = new[] { "HotPink", "ElectricBlue" }, IndicatorColor = "HotPink"
+            },
+            new DesignPreset
+            {
+                Key = "FireIce", Name = "Ateş ve buz", Description = "Karbon kasada plazma, sıcak-soğuk ışık ve içi dolan neon kenarlar.",
+                Theme = "CarbonROG", FrameStyle = "SplitSideRails", ShellFillMode = "Carbon", ShellFillColor = "#544568",
+                GradientStart = "#544568", GradientEnd = "#204B66", IconShape = "Sharp", CardBackdropMode = "None",
+                EffectMode = "GlowFocus", ReactiveMode = "FireAndIce",
+                ShellAnimation = "Plasma", ShellAnimSpeedPercent = 90, ShellAnimIntensity = 60, ShellAnimColors = new[] { "#FF4D00", "#FFB000", "#00C2FF", "#7DF9FF" },
+                AuraColors = new[] { "FireIceRGB", "Flame", "IceCyan" }, AuraGlowPercent = 55,
+                NeonColor = "Flame", IconRimMode = "LiquidNeonFill", IconRimColors = new[] { "Flame", "IceCyan" }, IndicatorColor = "IceCyan"
+            },
+            new DesignPreset
+            {
+                Key = "MatrixRain", Name = "Matrix yağmuru", Description = "Koyu yeşil kasada yağan kod damlaları, tarayıcı ışık ve lazer köşeler.",
+                Theme = "EmeraldMatrix", FrameStyle = "OutlineOnly", ShellFillMode = "Custom", ShellFillColor = "#04100A",
+                GradientStart = "#544568", GradientEnd = "#204B66", IconShape = "Sharp", CardBackdropMode = "None",
+                EffectMode = "SpotlightZoom", ReactiveMode = "ScannerComet",
+                ShellAnimation = "Rain", ShellAnimSpeedPercent = 120, ShellAnimIntensity = 65, ShellAnimColors = new[] { "#00FF41", "#008F11", "#A8FF60" },
+                AuraColors = new[] { "MatrixGreen", "ToxicGreen" }, AuraGlowPercent = 50,
+                NeonColor = "MatrixGreen", IconRimMode = "LaserBrackets", IconRimColors = new[] { "MatrixGreen", "Lime" }, IndicatorColor = "MatrixGreen"
+            },
+            new DesignPreset
+            {
+                Key = "GalaxyComet", Name = "Galaksi kuyruklu yıldızı", Description = "Kuzey ışıklı cam şeritte süzülen kuyruklu yıldızlar ve şok dalgası.",
+                Theme = "HoloPrism", FrameStyle = "GlassBar", ShellFillMode = "Aurora", ShellFillColor = "#544568",
+                GradientStart = "#544568", GradientEnd = "#204B66", IconShape = "Pebble", CardBackdropMode = "None",
+                EffectMode = "Barrel3D", ReactiveMode = "ShockwaveRipple",
+                ShellAnimation = "Comet", ShellAnimSpeedPercent = 110, ShellAnimIntensity = 65, ShellAnimColors = new[] { "#FFD166", "#EF476F", "#8338EC", "#3A86FF" },
+                AuraColors = new[] { "Gold", "HotPink", "RoyalBlue" }, AuraGlowPercent = 50,
+                NeonColor = "Gold", IconRimMode = "HoverComet", IconRimColors = new[] { "Gold", "RoyalBlue" }, IndicatorColor = "Gold"
             },
             // Calm looks: soft colors, slow motion and low glow that are easy on the eyes.
             new DesignPreset

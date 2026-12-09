@@ -785,16 +785,9 @@ namespace DockApp
                 ApplyChoice(p => { p.ShellFillMode = key; p.ShellFillColor = color; });
             });
             // Ready-made looks first: one click changes only the design, never the shortcuts or the dock's place.
-            var designChoices = new List<Choice> { new Choice("Custom", Localization.Text("Kendi tasarımın"), Localization.Text("Hazır tasarımlardan birini seç; kısayolların, konumun ve Dock adı değişmez.")) };
-            designChoices.AddRange(DesignPreset.All.Select(d => new Choice(d.Key, Localization.Text(d.Name), Localization.Text(d.Description))));
-            _designChoice = new ChoiceField(Localization.Text("Hazır tasarım"), DesignSample, designChoices, key =>
-            {
-                var preset = DesignPreset.All.FirstOrDefault(d => d.Key == key);
-                if (preset == null) return;
-                ApplyChange(p => preset.ApplyTo(p), false);
-                LoadProfileIntoForm(SelectedProfile());
-            });
-            stack.Children.Add(_designChoice.Root);
+            _designHost = new StackPanel();
+            stack.Children.Add(_designHost);
+            RebuildDesignChoice(false);
             stack.Children.Add(MakeCollapsibleSection(Localization.Text("Tema"), "ThemeGallery", BuildThemeGallery(), out _themeSectionValue));
 
             var harmony = new DockPanel { Margin = new Thickness(10, 2, 10, 12) };
@@ -2041,11 +2034,140 @@ namespace DockApp
         }
 
         private ChoiceField _designChoice;
+        private StackPanel _designHost;
+        private Button _deleteDesignBtn;
+        private readonly Random _designRandom = new Random();
+
+        private List<DesignPreset> SavedDesigns()
+        {
+            var cfg = _manager.Config;
+            if (cfg.SavedDesigns == null) cfg.SavedDesigns = new List<DesignPreset>();
+            cfg.SavedDesigns.RemoveAll(d => d == null || !d.IsUsable);
+            return cfg.SavedDesigns;
+        }
+
+        private DesignPreset FindDesign(string key)
+        {
+            return DesignPreset.All.FirstOrDefault(d => d.Key == key) ?? SavedDesigns().FirstOrDefault(d => d.Key == key);
+        }
+
+        /// <summary>
+        /// Builds the ready-made look picker: built-in looks, the user's saved looks, and a last card that rolls a
+        /// completely random look on every click. Below it, buttons to save the current look or delete a saved one.
+        /// </summary>
+        private void RebuildDesignChoice(bool open)
+        {
+            var choices = new List<Choice> { new Choice("Custom", Localization.Text("Kendi tasarımın"), Localization.Text("Hazır tasarımlardan birini seç; kısayolların, konumun ve Dock adı değişmez.")) };
+            choices.AddRange(DesignPreset.All.Select(d => new Choice(d.Key, Localization.Text(d.Name), Localization.Text(d.Description))));
+            choices.AddRange(SavedDesigns().Select(d => new Choice(d.Key, d.Name, Localization.Text("Kaydettiğin tasarım"))));
+            choices.Add(new Choice(DesignPreset.RandomKey, Localization.Text("Rastgele"), Localization.Text("Her tıklamada tema, çerçeve, animasyon, ışık ve bütün renkler baştan rastgele seçilir.")));
+            _designChoice = new ChoiceField(Localization.Text("Hazır tasarım"), DesignSample, choices, key =>
+            {
+                if (key == DesignPreset.RandomKey)
+                {
+                    ApplyChange(p => DesignPreset.Randomize(p, _designRandom), false);
+                    LoadProfileIntoForm(SelectedProfile());
+                    return;
+                }
+                var preset = FindDesign(key);
+                if (preset == null) return;
+                ApplyChange(p => preset.ApplyTo(p), false);
+                LoadProfileIntoForm(SelectedProfile());
+            });
+            _designHost.Children.Clear();
+            _designHost.Children.Add(_designChoice.Root);
+            _designChoice.Root.Margin = new Thickness(0);
+
+            var actions = new WrapPanel { Margin = new Thickness(0, 6, 0, 10) };
+            var save = MakeToolbarBtn(Localization.Text("+ Bu tasarımı kaydet"), false, SaveCurrentDesign);
+            save.Margin = new Thickness(0, 0, 6, 0);
+            actions.Children.Add(save);
+            _deleteDesignBtn = MakeToolbarBtn(Localization.Text("Kaydedilen tasarımı sil"), false, DeleteCurrentDesign);
+            _deleteDesignBtn.Visibility = Visibility.Collapsed;
+            actions.Children.Add(_deleteDesignBtn);
+            _designHost.Children.Add(actions);
+            if (open) _designChoice.ExpandForTest(true);
+            var p0 = SelectedProfile();
+            if (p0 != null) SelectDesignFor(p0);
+        }
+
+        private void SelectDesignFor(DockProfile p)
+        {
+            var look = DesignPreset.All.FirstOrDefault(d => d.Matches(p)) ?? SavedDesigns().FirstOrDefault(d => d.Matches(p));
+            _designChoice.Select(look == null ? "Custom" : look.Key, "Custom");
+            if (_deleteDesignBtn != null)
+                _deleteDesignBtn.Visibility = look != null && look.Key.StartsWith(DesignPreset.SavedPrefix) ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void SaveCurrentDesign()
+        {
+            var p = SelectedProfile();
+            if (p == null) return;
+            string name = AskDesignName(p.Title);
+            if (name == null) return;
+            SaveDesignAs(p, name);
+        }
+
+        internal void SaveDesignAs(DockProfile p, string name)
+        {
+            var saved = SavedDesigns();
+            // Saving under an existing name replaces that look instead of adding a twin.
+            saved.RemoveAll(d => string.Equals(d.Name, name, StringComparison.CurrentCultureIgnoreCase));
+            saved.Add(DesignPreset.FromProfile(name, p));
+            _manager.SaveAll();
+            RebuildDesignChoice(true);
+        }
+
+        private void DeleteCurrentDesign()
+        {
+            var p = SelectedProfile();
+            if (p == null) return;
+            var look = SavedDesigns().FirstOrDefault(d => d.Matches(p));
+            if (look == null) return;
+            if (MessageBox.Show(this, string.Format(Localization.Text("\"{0}\" tasarımı silinsin mi? Dock'ların görünümü değişmez."), look.Name),
+                Localization.Text("Kaydedilen tasarımı sil"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            SavedDesigns().Remove(look);
+            _manager.SaveAll();
+            RebuildDesignChoice(true);
+        }
+
+        private string AskDesignName(string suggestion)
+        {
+            var dlg = new Window
+            {
+                Title = Localization.Text("Tasarımı kaydet"), Width = 360, Height = 165,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner, Owner = this, ResizeMode = ResizeMode.NoResize,
+                Background = BgSurface, Foreground = FgPrimary
+            };
+            var st = new StackPanel { Margin = new Thickness(16) };
+            st.Children.Add(new TextBlock { Text = Localization.Text("Tasarımın adı:"), FontSize = 12.5, Foreground = FgSecondary, Margin = new Thickness(0, 0, 0, 8) });
+            var tb = new TextBox { Text = suggestion ?? "", MaxLength = 40, Background = BgCard, Foreground = FgPrimary, CaretBrush = FgPrimary, BorderBrush = BdSubtle, Padding = new Thickness(8, 6, 8, 6), FontSize = 13 };
+            tb.SelectAll();
+            st.Children.Add(tb);
+            var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
+            var ok = new Button { Content = Localization.Text("Kaydet"), Width = 86, Height = 28, IsDefault = true, Background = AccentBtn, Foreground = WpfBrushes.White, BorderThickness = new Thickness(0) };
+            ok.Click += (s, e) => { dlg.DialogResult = true; dlg.Close(); };
+            row.Children.Add(ok);
+            st.Children.Add(row);
+            dlg.Content = st;
+            dlg.Loaded += (s, e) => tb.Focus();
+            if (dlg.ShowDialog() != true || string.IsNullOrWhiteSpace(tb.Text)) return null;
+            return tb.Text.Trim();
+        }
 
         /// <summary>Small preview of a ready-made look: its colors as a soft gradient in the frame's shape.</summary>
-        private static FrameworkElement DesignSample(string key)
+        private FrameworkElement DesignSample(string key)
         {
-            var preset = DesignPreset.All.FirstOrDefault(d => d.Key == key);
+            if (key == DesignPreset.RandomKey)
+            {
+                var rainbow = new LinearGradientBrush { StartPoint = new WpfPoint(0, 0), EndPoint = new WpfPoint(1, 1) };
+                string[] hues = { "#FF5E62", "#FFC300", "#3DDC97", "#00B4D8", "#7C3AED", "#FF2BD6" };
+                for (int i = 0; i < hues.Length; i++) rainbow.GradientStops.Add(new GradientStop((WpfColor)ColorConverter.ConvertFromString(hues[i]), i / 5.0));
+                return new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(9), Background = rainbow,
+                    BorderBrush = new SolidColorBrush(WpfColor.FromArgb(70, 255, 255, 255)), BorderThickness = new Thickness(1),
+                    Child = new TextBlock { Text = "?", Foreground = WpfBrushes.White, FontSize = 17, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
+            }
+            var preset = FindDesign(key);
             if (preset == null)
                 return new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(9), BorderBrush = BdSubtle, BorderThickness = new Thickness(1.5), Background = BgSidebar,
                     Child = new TextBlock { Text = "✎", Foreground = FgSecondary, FontSize = 15, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
@@ -3273,8 +3395,7 @@ namespace DockApp
         {
             if (p == null) return;
             _frameChoice.Select(p.FrameStyle, "ThemeDefault");
-            var look = DesignPreset.All.FirstOrDefault(d => d.Matches(p));
-            _designChoice.Select(look == null ? "Custom" : look.Key, "Custom");
+            SelectDesignFor(p);
             _themeChoice.Select(p.Theme, ThemePalette.Get(p.Theme).Key);
             MarkThemeCard(p.Theme);
             _shapeChoice.Select(p.IconShape, "Auto");
