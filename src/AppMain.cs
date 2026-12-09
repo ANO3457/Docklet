@@ -1372,6 +1372,10 @@ namespace DockApp
                 }
             }
             first.IsVertical = false;
+            NotifySettingsRefresh();
+            _settingsWindow.ToggleShellAnimGalleryForTest();
+            SaveVisual(_settingsWindow, Path.Combine(outDir, "studio-case-folded.png"));
+            _settingsWindow.ToggleShellAnimGalleryForTest();
             first.ShellAnimation = "Off";
             // Opt-in only: this captures real windows from the screen, which may show personal content.
             if (Environment.GetCommandLineArgs().Any(a => string.Equals(a, "--with-live-preview", StringComparison.OrdinalIgnoreCase)))

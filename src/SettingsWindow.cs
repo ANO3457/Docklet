@@ -1091,6 +1091,15 @@ namespace DockApp
             // Interactive Numbered Stop Pills (1 .. 7)
             _auraStopChipsPanel = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
             seqStack.Children.Add(_auraStopChipsPanel);
+            seqStack.Children.Add(new TextBlock { Text = Localization.Text("Hazır paletler"), FontSize = 11.5, Foreground = FgSecondary, Margin = new Thickness(0, 0, 0, 6) });
+            seqStack.Children.Add(BuildColorPalettes(colors =>
+            {
+                var p = SelectedProfile();
+                if (p == null) return;
+                ApplyChange(pr => { pr.AuraColors = new List<string>(colors); pr.EnsureValidAuraColors(); }, false);
+                _activeAuraSlotIndex = 0;
+                RefreshAuraDynamicControls(p);
+            }));
 
             // Single Clean Swatch Selector for the Active Stop
             _auraEditingSlotLabel = new TextBlock
@@ -1290,6 +1299,15 @@ namespace DockApp
 
             _iconRimStopChipsPanel = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
             rimSeqStack.Children.Add(_iconRimStopChipsPanel);
+            rimSeqStack.Children.Add(new TextBlock { Text = Localization.Text("Hazır paletler"), FontSize = 11.5, Foreground = FgSecondary, Margin = new Thickness(0, 0, 0, 6) });
+            rimSeqStack.Children.Add(BuildColorPalettes(colors =>
+            {
+                var p = SelectedProfile();
+                if (p == null) return;
+                ApplyChange(pr => { pr.IconRimColors = new List<string>(colors); pr.EnsureValidIconRimColors(); }, false);
+                _activeIconRimSlotIndex = 0;
+                RefreshAuraDynamicControls(p);
+            }));
 
             _iconRimEditingSlotLabel = new TextBlock
             {
@@ -1942,8 +1960,9 @@ namespace DockApp
         /// </summary>
         private StackPanel MakeCollapsibleSection(string title, string key, UIElement body, out TextBlock value)
         {
-            var section = new StackPanel();
-            var header = new Grid { Background = WpfBrushes.Transparent, Cursor = Cursors.Hand, Margin = new Thickness(0, 0, 0, 6) };
+            // A little room below, so a folded section's header never touches the card that follows it.
+            var section = new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
+            var header = new Grid { Background = WpfBrushes.Transparent, Cursor = Cursors.Hand, Margin = new Thickness(0, 2, 0, 6), MinHeight = 26 };
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -2342,7 +2361,7 @@ namespace DockApp
         /// <summary>Speed, brightness, amount and direction of the case animation; shown while one is on.</summary>
         private FrameworkElement BuildShellAnimSettings()
         {
-            _shellAnimSettings = new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
+            _shellAnimSettings = new StackPanel { Margin = new Thickness(0, 6, 0, 6) };
             var card = new Border
             {
                 Background = BgSidebar, BorderBrush = BdSubtle, BorderThickness = new Thickness(1.2),
@@ -2393,9 +2412,34 @@ namespace DockApp
             new[] { "Altın", "#FFD700", "#FFB300", "#FFF1A8" },
             new[] { "Gökkuşağı", "#FF0000", "#FF8000", "#FFFF00", "#00FF00", "#00C8FF", "#3A3AFF", "#C000FF" },
             new[] { "Tek renk", "#E6E6E6", "#8C8C8C" },
+            new[] { "Kuzey ışıkları", "#00FFA3", "#03E1FF", "#7C3AED", "#DC1FFF" },
+            new[] { "Galaksi", "#2E1A87", "#7B2CBF", "#C77DFF", "#48BFE3", "#F72585" },
+            new[] { "Lav", "#FF2400", "#FF5F00", "#FFB000", "#8B0000" },
+            new[] { "Sakura", "#FFB7C5", "#FF8FAB", "#FB6F92", "#FFE5EC" },
+            new[] { "Siber", "#00FFF0", "#FF00E5", "#FFE600", "#00FF66" },
+            new[] { "Çöl", "#E9C46A", "#F4A261", "#E76F51", "#C08552" },
+            new[] { "Derin deniz", "#03045E", "#0077B6", "#00B4D8", "#2EC4B6" },
+            new[] { "Vaporwave", "#FF71CE", "#01CDFE", "#05FFA1", "#B967FF", "#FFFB96" },
+            new[] { "Matrix", "#00FF41", "#008F11", "#39FF14" },
+            new[] { "Sonbahar", "#9B2226", "#BB3E03", "#EE9B00", "#CA6702" },
+            new[] { "Lavanta", "#B8A1FF", "#9D8DF1", "#D6CCFF", "#7F6CF0" },
+            new[] { "Tropikal", "#FF6B6B", "#FFD93D", "#6BCB77", "#4D96FF" },
+            new[] { "Ay ışığı", "#C9D6FF", "#E2E2E2", "#8EA7E9", "#5D6D9B" },
+            new[] { "Şeker", "#FF9CEE", "#B28DFF", "#97A2FF", "#AFF8DB" },
         };
 
         private FrameworkElement BuildShellAnimPalettes()
+        {
+            return BuildColorPalettes(colors =>
+            {
+                ApplyChange(pr => pr.ShellAnimColors = new List<string>(colors), false);
+                _shellAnimColorIndex = 0;
+                RefreshShellAnimColors(SelectedProfile());
+            });
+        }
+
+        /// <summary>Ready palette buttons; <paramref name="apply"/> gets the palette's colors as hex keys.</summary>
+        private FrameworkElement BuildColorPalettes(Action<List<string>> apply)
         {
             var wrap = new WrapPanel { Margin = new Thickness(0, 2, 0, 8) };
             foreach (var pal in ShellAnimPalettes)
@@ -2414,12 +2458,8 @@ namespace DockApp
                 };
                 btn.MouseEnter += (s, e) => btn.BorderBrush = Accent;
                 btn.MouseLeave += (s, e) => btn.BorderBrush = BdSubtle;
-                btn.MouseLeftButtonUp += (s, e) =>
-                {
-                    ApplyChange(pr => pr.ShellAnimColors = new List<string>(colors), false);
-                    _shellAnimColorIndex = 0;
-                    RefreshShellAnimColors(SelectedProfile());
-                };
+                btn.ToolTip = Localization.Text(pal[0]);
+                btn.MouseLeftButtonUp += (s, e) => apply(colors);
                 wrap.Children.Add(btn);
             }
             return wrap;
@@ -2798,6 +2838,16 @@ namespace DockApp
 
         /// <summary>Opens the case animation gallery, lets its previews move a little and scrolls it into view.</summary>
         internal System.Windows.Media.Imaging.BitmapSource GalleryImageForTest;
+
+        /// <summary>Folds or unfolds the case animation gallery and shows its header.</summary>
+        internal void ToggleShellAnimGalleryForTest()
+        {
+            SwitchTab(0);
+            _sectionToggles["ShellAnimGallery"]();
+            UpdateLayout();
+            _shellAnimSectionValue.BringIntoView();
+            UpdateLayout();
+        }
 
         internal void ShowShellAnimGalleryForTest()
         {
