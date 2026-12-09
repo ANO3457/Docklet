@@ -520,6 +520,37 @@ namespace DockApp
             win.ApplyProfileAndRebuild(false);
             if (win.ShellAnimationTimeForTest(0.5) >= 0) throw new InvalidOperationException("Case animation kept running after switching it off.");
 
+            // Icons appear on approach: hidden with the pointer away, the icon under the pointer shows while far ones stay hidden.
+            {
+                string sys = Environment.GetFolderPath(Environment.SpecialFolder.System);
+                foreach (var exe in new[] { "notepad.exe", "calc.exe", "cmd.exe", "charmap.exe", "mspaint.exe", "taskmgr.exe" })
+                    if (first.Items.Count < 6 && File.Exists(Path.Combine(sys, exe))) win.AddPath(Path.Combine(sys, exe));
+                first.IsVertical = false;
+                first.TrackLengthPx = 0;
+                first.IconReveal = true;
+                win.IconRevealIgnoresScreenCursorForTest = true;
+                win.ApplyProfileAndRebuild(false);
+                win.CenterOnPrimaryScreen();
+                win.SimulateHover(-1);
+                for (int k = 0; k < 120; k++) win.StepFrame(1.0 / 60.0);
+                int last = first.Items.Count - 1;
+                if (last < 3) throw new InvalidOperationException("Icon reveal test needs at least four icons.");
+                for (int k = 0; k <= last; k++)
+                    if (win.IconRevealForTest(k) > 0.01) throw new InvalidOperationException("Icon " + k + " is visible with the pointer away.");
+                win.SimulateHover(0);
+                for (int k = 0; k < 40; k++) win.StepFrame(1.0 / 60.0);
+                if (win.IconRevealForTest(0) < 0.95) throw new InvalidOperationException("The icon under the pointer did not appear.");
+                if (win.IconRevealForTest(last) > 0.05) throw new InvalidOperationException("A far icon appeared too early.");
+                if (win.IconRevealForTest(1) <= win.IconRevealForTest(last)) throw new InvalidOperationException("Icon reveal does not grow with closeness.");
+                first.IconReveal = false;
+                win.SimulateHover(-1);
+                win.StepFrame(1.0 / 60.0);
+                for (int k = 0; k <= last; k++)
+                    if (win.IconRevealForTest(k) != 1.0) throw new InvalidOperationException("Icons stayed hidden after turning the option off.");
+                win.IconRevealIgnoresScreenCursorForTest = false;
+                win.ApplyProfileAndRebuild(false);
+            }
+
             // Quiet color fade: starts on the first color at calm brightness, moves only a little in a second,
             // and has no jump where the phase wraps.
             {
@@ -1024,6 +1055,8 @@ namespace DockApp
                 first.ReactiveMode = "Off";
                 first.IconRimMode = "None";
                 first.ShellAnimation = "Off";
+                first.IconReveal = false;
+                win.IconRevealIgnoresScreenCursorForTest = true;
                 first.IconSize = 46;
                 // Seven icons that all fit; the wheel clip puts the rest back and shows five at a time.
                 first.Items = allItems.Take(7).ToList();
@@ -1049,6 +1082,7 @@ namespace DockApp
                 3.6, t => { int step = (int)Math.Round(t / dt); if (step % 15 == 5) win.ScrollByWheel(step < 50 ? -120 : 120); });
             clip("lighting", p => { p.ReactiveMode = "PrismChase"; p.AuraAffectFrame = true; p.AuraColors = new List<string> { "LaserCyan", "HotPink", "CyberYellow" }; }, 3.2, t => { });
             clip("twinkle", p => { p.IconRimMode = "ColorTwinkle"; p.CardBackdropMode = "Auto"; p.IconRimColors = new List<string> { "LaserCyan", "HotPink", "CyberYellow" }; }, 4.0, t => { });
+            clip("reveal", p => { p.IconReveal = true; }, 4.0, t => win.BenchPointer(t < 0.6 || t > 3.4 ? -1 : 0.08 + 0.84 * (t - 0.6) / 2.8));
             clip("case", p => { p.ShellAnimation = "Aurora"; p.AuraColors = new List<string> { "LaserCyan", "HotPink", "#7C3AED" }; }, 3.2, t => { });
         }
 

@@ -23,6 +23,8 @@ Make separate docks for games, browsers and work apps, then style each one in a 
 | ![The dock frame cycling through colors](docs/media/lighting.gif) | ![Each icon border glowing in its own rhythm and moving to the next color](docs/media/twinkle.gif) |
 | **3D wheel, scrolled with the mouse wheel** | **Animated case background** |
 | ![A 3D wave of icons gliding to the next icon on each wheel notch](docs/media/wheel.gif) | ![Northern-lights ribbons drifting inside the dock](docs/media/case.gif) |
+| **Icons appear as the pointer comes near** | |
+| ![Hidden icons fading in one by one as the pointer moves along the dock](docs/media/reveal.gif) | |
 
 ![The Docklet Studio editor with a live preview and the theme gallery](docs/screenshots/studio.png)
 
@@ -36,6 +38,7 @@ Make separate docks for games, browsers and work apps, then style each one in a 
 - **Add anything.** Drag files, folders or shortcuts onto a dock. Recycle Bin, This PC, Documents, Downloads, Settings and other Windows places are one click away. Drag an icon off an unlocked dock to remove it.
 - **Handy right-click menu.** Open a program's recent files, browse a folder's contents, or empty the Recycle Bin.
 - **Running-app dots and live window previews.** Hover a running app to see its window.
+- **Icons on approach.** Optionally keep the icons hidden and let the ones nearest the pointer fade in as it comes close.
 - **Gets out of the way.** Hide a dock at the screen edge, dim it at night, and let game mode pause animations or fully close Docklet while a game runs.
 - **Global shortcut.** One key combination closes Docklet completely and opens it again. The default is **Ctrl + Alt + F10**.
 - **Light on resources.** Animations sleep when nothing moves.

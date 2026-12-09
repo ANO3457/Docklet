@@ -127,6 +127,7 @@ namespace DockApp
         private PillSwitch _showIndicatorSwitch;
         private PillSwitch _runningDotsSwitch;
         private PillSwitch _nightDimSwitch;
+        private PillSwitch _iconRevealSwitch;
         private PillSwitch _autoHideSwitch;
         private PillSwitch _windowPreviewSwitch;
         private PillSwitch _launchSoundSwitch;
@@ -1730,6 +1731,7 @@ namespace DockApp
             swGrid.Children.Add(MakeSwitchCard(Localization.Text("Pencere önizlemesi"), Localization.Text("Açık bir programın simgesinde biraz bekleyince pencerelerini canlı gösterir; tıklayınca o pencereye geçer"), out _windowPreviewSwitch, v => ApplyChange(p => p.ShowWindowPreview = v, false)));
             swGrid.Children.Add(MakeSwitchCard(Localization.Text("Başlatma sesi"), Localization.Text("Bir kısayolu açınca hafif bir ses çalar"), out _launchSoundSwitch, v => { ApplyChange(p => p.LaunchSound = v, false); if (v) DockSounds.PlayLaunch(); }));
             swGrid.Children.Add(MakeSwitchCard(Localization.Text("Kenarda gizlen"), Localization.Text("Ekran kenarındaki Dock, fare uzaklaşınca kenara çekilir; fareyi kenara götürünce geri gelir"), out _autoHideSwitch, v => ApplyChange(p => p.AutoHide = v, false)));
+            swGrid.Children.Add(MakeSwitchCard(Localization.Text("Simgeler yaklaşınca belirsin"), Localization.Text("Simgeler gizli durur; fareyi yaklaştırdıkça en yakındakiler yumuşakça belirir"), out _iconRevealSwitch, v => ApplyChange(p => p.IconReveal = v, false)));
             swGrid.Children.Add(MakeSwitchCard(Localization.Text("Geceleri soluk dur"), Localization.Text("22:00–07:00 arası Dock soluk durur, fareyi götürünce parlar"), out _nightDimSwitch, v => ApplyChange(p => p.NightDim = v, false)));
             swGrid.Children.Add(MakeSwitchCard(Localization.Text("Oturum açınca Dock’u göster"), Localization.Text("Bilgisayar açıldığında kayıtlı tüm Dock'ların hazır gelsin"), out _startupSwitch, v => ChangeStartup(false, v)));
             swGrid.Children.Add(MakeSwitchCard(Localization.Text("Oturum açınca kısayolu hazır tut"), Localization.Text("Dock kapalıyken de klavye kısayoluyla açabilirsin."), out _listenerStartupSwitch, v => ChangeStartup(true, v)));
@@ -3565,6 +3567,7 @@ namespace DockApp
             _showIndicatorSwitch.SetChecked(p.ShowIndicator, true);
             _runningDotsSwitch.SetChecked(p.ShowRunningDots, true);
             _nightDimSwitch.SetChecked(p.NightDim, true);
+            _iconRevealSwitch.SetChecked(p.IconReveal, true);
             _autoHideSwitch.SetChecked(p.AutoHide, true);
             _windowPreviewSwitch.SetChecked(p.ShowWindowPreview, true);
             _launchSoundSwitch.SetChecked(p.LaunchSound, true);

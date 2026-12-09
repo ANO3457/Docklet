@@ -105,6 +105,8 @@ namespace DockApp
             { "Hafif", new[] { "Soft", "Dezent", "Suave" } },
             { "Orta", new[] { "Medium", "Mittel", "Media" } },
             { "Canlı", new[] { "Vivid", "Kräftig", "Intensa" } },
+            { "Simgeler yaklaşınca belirsin", new[] { "Show icons on approach", "Symbole bei Annäherung zeigen", "Mostrar iconos al acercarse" } },
+            { "Simgeler gizli durur; fareyi yaklaştırdıkça en yakındakiler yumuşakça belirir", new[] { "Icons stay hidden; the ones nearest the pointer fade in as it comes close", "Symbole bleiben verborgen; die nächsten blenden sanft ein, wenn der Zeiger näher kommt", "Los iconos quedan ocultos; los más cercanos aparecen suavemente al acercar el puntero" } },
             { "Animasyon renkleri", new[] { "Animation colors", "Animationsfarben", "Colores de la animación" } },
             { "Bir rengi seç, sonra aşağıdan yenisini tıkla:", new[] { "Pick a color, then click a new one below:", "Wähle eine Farbe und klicke unten eine neue an:", "Elige un color y luego pulsa uno nuevo abajo:" } },
             { "Sabit Işık", new[] { "Still Light", "Ruhiges Licht", "Luz fija" } },

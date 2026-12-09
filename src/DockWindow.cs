@@ -202,6 +202,7 @@ namespace DockApp
             public Image Img;
             public Border ActiveIndicator;
             public double RingHalf;
+            public double Reveal = 1.0; // "icons appear on approach": 0 hidden .. 1 shown
             public double LastIndShift = double.NaN;
             public System.Windows.Shapes.Ellipse RunningDot;
             public TranslateTransform IndicatorTranslate;
@@ -342,7 +343,9 @@ namespace DockApp
 
         private bool NeedsProximityWakePolling()
         {
-            if (!IsVisible || _manager.PauseRendering || !IsAuraActive()) return false;
+            if (!IsVisible || _manager.PauseRendering) return false;
+            if (Profile.IconReveal) return true;
+            if (!IsAuraActive()) return false;
             var preset = _cachedAuraPreset ?? AuraModePreset.Get(Profile.ReactiveMode);
             return CursorSleepEnabled || preset.IsStealthReactive
                 || string.Equals(preset.Key, "CursorRadar", StringComparison.OrdinalIgnoreCase);
@@ -4588,10 +4591,57 @@ namespace DockApp
             return false;
         }
 
+        internal bool IconRevealIgnoresScreenCursorForTest;
+
+        /// <summary>
+        /// "Icons appear on approach": each icon fades in as the pointer comes within about two icons of it
+        /// and fades out again when the pointer leaves. The case and its lights are left as they are.
+        /// </summary>
+        private void StepIconReveal(double dt)
+        {
+            if (!Profile.IconReveal)
+            {
+                foreach (var s in _slotVisuals)
+                    if (s.Reveal != 1.0) { s.Reveal = 1.0; _slotsSettled = false; }
+                return;
+            }
+            bool showAll = _draggingWindow || _resizing || _reorderingIcon;
+            WpfPoint? pointer = null;
+            if (_hasCanvasMouse) pointer = _canvasMousePos;
+            else if (!IconRevealIgnoresScreenCursorForTest && PresentationSource.FromVisual(_wheelCanvas) != null)
+            {
+                POINT pt;
+                if (GetCursorPos(out pt)) pointer = _wheelCanvas.PointFromScreen(new WpfPoint(pt.X, pt.Y));
+            }
+            bool vertical = Profile.IsVertical;
+            double crossMid = (vertical ? _wheelCanvas.ActualWidth : _wheelCanvas.ActualHeight) / 2.0;
+            double reach = SlotStep * 2.2;
+            foreach (var s in _slotVisuals)
+            {
+                double target = 0.0;
+                if (showAll) target = 1.0;
+                else if (pointer.HasValue)
+                {
+                    double along = (vertical ? pointer.Value.Y : pointer.Value.X) - s.LastCenterAxis;
+                    double across = Math.Max(0.0, Math.Abs((vertical ? pointer.Value.X : pointer.Value.Y) - crossMid) - SlotStep * 0.5);
+                    double d = Math.Max(0.0, Math.Sqrt(along * along + across * across) - SlotStep * 0.45);
+                    double t = Math.Max(0.0, Math.Min(1.0, 1.0 - d / reach));
+                    target = t * t * (3.0 - 2.0 * t);
+                }
+                double rate = target > s.Reveal ? 12.0 : 3.5; // quick to appear, slow to fade
+                double next = s.Reveal + (target - s.Reveal) * (1.0 - Math.Exp(-rate * dt));
+                if (Math.Abs(next - target) < 0.004) next = target;
+                if (next != s.Reveal) { s.Reveal = next; _slotsSettled = false; }
+            }
+        }
+
+        internal double IconRevealForTest(int index) { return index >= 0 && index < _slotVisuals.Count ? _slotVisuals[index].Reveal : -1.0; }
+
         private bool CanHibernateNow(bool canCarousel)
         {
             if (_isMouseInsideDock || _hasCanvasMouse || _draggingWindow || _resizing || _reorderingIcon)
                 return false;
+            if (Profile.IconReveal && _slotVisuals.Any(s => s.Reveal > 0.0)) return false;
             if (CursorSleepEnabled) return _shellContainer.Opacity == 0;
             if (_shellAnim != null) return false;
             if (_indicatorPreviewTimer > 0.0 || !_slotsSettled)
@@ -4713,6 +4763,8 @@ namespace DockApp
                 if (CanHibernateNow(false)) SleepRenderLoop();
                 return;
             }
+
+            StepIconReveal(dt);
 
             string eff = _cachedEffectKey ?? ResolveActiveEffect(theme);
             bool is3DWheel = string.Equals(eff, "Barrel3D", StringComparison.OrdinalIgnoreCase)
@@ -5381,10 +5433,11 @@ namespace DockApp
                 if (Math.Abs(targetDim - sv.CurrentDim) <= 0.002) sv.CurrentDim = targetDim;
                 else allSettled = false;
 
-                if (double.IsNaN(sv.LastRootOp) || Math.Abs(sv.CurrentDim - sv.LastRootOp) > 0.002)
+                double rootOp = sv.CurrentDim * sv.Reveal;
+                if (double.IsNaN(sv.LastRootOp) || Math.Abs(rootOp - sv.LastRootOp) > 0.002 || (rootOp == 0.0) != (sv.LastRootOp == 0.0))
                 {
-                    sv.VisualRoot.Opacity = sv.CurrentDim;
-                    sv.LastRootOp = sv.CurrentDim;
+                    sv.VisualRoot.Opacity = rootOp;
+                    sv.LastRootOp = rootOp;
                 }
 
                 double wantTrX = Profile.IsVertical ? sv.CurrentLift : sv.CurrentPush;
