@@ -2391,6 +2391,10 @@ namespace DockApp
             new[] { "Fireflies", "Ateş böcekleri", "Seçtiğin renklerde küçük ışıklar yavaşça süzülür." },
             new[] { "Stars", "Yıldızlı gece", "Koyu gökte küçük yıldızlar parıldar." },
             new[] { "Mosaic", "Mozaik", "Karolar rastgele seçtiğin renklerde yanıp söner." },
+            new[] { "Mist", "Sis", "Büyük, yumuşak renk bulutları çok yavaşça dolaşır." },
+            new[] { "Drift", "Alacakaranlık", "Yumuşak renk kuşakları kasa boyunca ağır ağır kayar." },
+            new[] { "Snow", "Kar", "Küçük, yumuşak kar taneleri salınarak yavaşça düşer." },
+            new[] { "Lanterns", "Fenerler", "Sıcak ışıklar yavaşça yükselir, belirip kaybolur." },
         };
 
         private static string ShellAnimName(string key)

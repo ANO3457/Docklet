@@ -33,7 +33,7 @@ namespace DockApp
         internal static readonly string[] Modes =
         {
             "Aurora", "Plasma", "Waves", "RgbFlow", "Marquee", "Breathe", "Sweep", "Visor", "Comet",
-            "Equalizer", "Fire", "Rain", "Bubbles", "Ripple", "Fireflies", "Stars", "Mosaic"
+            "Equalizer", "Fire", "Rain", "Bubbles", "Ripple", "Fireflies", "Stars", "Mosaic", "Mist", "Drift", "Snow", "Lanterns"
         };
 
         internal static bool IsOn(string mode)
@@ -523,6 +523,54 @@ namespace DockApp
                         }
                     break;
                 }
+                case "Mist":
+                    // A few large, faint clouds of color wandering very slowly.
+                    AddBase(240);
+                    for (int i = 0, n = Count(3, 2, 6); i < n; i++)
+                    {
+                        WpfColor c = Cyc(i / (double)n);
+                        double r = Math.Max(Short * 1.3, Long * 0.32 / Math.Sqrt(_amount));
+                        var e = new EllipseGeometry(new WpfPoint(0, 0), r, r * 0.7);
+                        _ellipses.Add(e);
+                        Add(Glow(c, c, 95, 40), null, e);
+                    }
+                    break;
+                case "Drift":
+                {
+                    // Soft color bands that slide along the case very slowly, like a sky at dusk.
+                    AddBase(245);
+                    _flow = new LinearGradientBrush { MappingMode = BrushMappingMode.Absolute, SpreadMethod = GradientSpreadMethod.Reflect };
+                    for (int i = 0; i < _cols.Length; i++)
+                        _flow.GradientStops.Add(new GradientStop(A(Dim(_cols[i], 0.85), (byte)150), i / (double)Math.Max(1, _cols.Length - 1)));
+                    Add(_flow, null, new RectangleGeometry(new Rect(0, 0, _w, _h)));
+                    break;
+                }
+                case "Snow":
+                    // Small soft flakes falling slowly down the screen and swaying.
+                    AddBase(245);
+                    for (int i = 0, n = Count(Math.Max(12, Math.Min(40, (_w * _h) / 700.0)), 5, 80); i < n; i++)
+                    {
+                        WpfColor c = AuraColorMath.MixVibrant(Colors.White, Cyc(rnd.NextDouble()), 0.45);
+                        double r = 0.9 + rnd.NextDouble() * 1.6;
+                        var e = new EllipseGeometry(new WpfPoint(), r, r);
+                        _ellipses.Add(e);
+                        _info.Add(new[] { rnd.NextDouble(), 6 + rnd.NextDouble() * 10, rnd.NextDouble() * 400, r, rnd.NextDouble() * 6, 0.4 + rnd.NextDouble() * 0.6 });
+                        Add(new SolidColorBrush(A(c, (byte)(120 + 100 * (r - 0.9) / 1.6))), null, e);
+                    }
+                    break;
+                case "Lanterns":
+                    // Warm glowing lights rising slowly up the screen, fading in and out.
+                    AddBase(245);
+                    for (int i = 0, n = Count(Math.Max(5, Math.Min(16, Long / 38.0)), 2, 32); i < n; i++)
+                    {
+                        WpfColor c = Cyc(i / (double)n + rnd.NextDouble() * 0.15);
+                        double r = Math.Max(6.0, Short * (0.20 + rnd.NextDouble() * 0.10));
+                        var e = new EllipseGeometry(new WpfPoint(), r, r);
+                        _ellipses.Add(e);
+                        _drawings.Add(Add(Glow(Lighter(c, 0.45), c, 240, 130), null, e));
+                        _info.Add(new[] { (i + 0.2 + rnd.NextDouble() * 0.6) / n, 4 + rnd.NextDouble() * 6, rnd.NextDouble() * 500, r, rnd.NextDouble() * 6 });
+                    }
+                    break;
                 default:
                     AddBase(235);
                     break;
@@ -830,6 +878,45 @@ namespace DockApp
                         _solids[i].Color = A(c, 26 + 190 * lit);
                     }
                     break;
+                case "Mist":
+                    for (int i = 0; i < _ellipses.Count; i++)
+                    {
+                        double u = 0.5 + 0.45 * Math.Sin(t * (0.06 + 0.02 * i) + i * 2.3);
+                        double v = 0.5 + 0.35 * Math.Sin(t * (0.09 + 0.015 * i) + i * 1.1);
+                        _ellipses[i].Center = P(u, v);
+                    }
+                    break;
+                case "Drift":
+                {
+                    double period = Math.Max(160.0, Long * 1.2);
+                    double off = t * 9.0 % (period * 2);
+                    if (_vertical) { _flow.StartPoint = new WpfPoint(0, off); _flow.EndPoint = new WpfPoint(0, off + period); }
+                    else { _flow.StartPoint = new WpfPoint(off, 0); _flow.EndPoint = new WpfPoint(off + period, 0); }
+                    break;
+                }
+                case "Snow":
+                case "Lanterns":
+                {
+                    bool up = _mode == "Lanterns";
+                    for (int i = 0; i < _ellipses.Count; i++)
+                    {
+                        var info = _info[i];
+                        double r = info[3];
+                        double travel = _h + 2 * r;
+                        double d = (info[2] + t * info[1]) % travel;
+                        double y = up ? _h + r - d : d - r;
+                        // Along a horizontal dock pieces are spread by their slot; along a vertical one they sway across.
+                        double x = info[0] * _w + Math.Sin(t * (up ? 0.5 : 0.8) + info[4]) * (up ? r * 0.6 : Math.Min(10.0, _w * 0.08));
+                        _ellipses[i].Center = new WpfPoint(x, y);
+                        if (up)
+                        {
+                            // Fade in at the bottom and out at the top.
+                            double f = d / travel;
+                            _drawings[i].Brush.Opacity = Math.Sin(f * Math.PI) * (0.75 + 0.25 * Math.Sin(t * 1.1 + info[4]));
+                        }
+                    }
+                    break;
+                }
             }
         }
     }
