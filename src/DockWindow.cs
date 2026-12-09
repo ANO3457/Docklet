@@ -4686,6 +4686,12 @@ namespace DockApp
             _lastTick = now;
             if (dt <= 0) dt = _vsyncInterval;
             if (dt > 0.1) dt = 0.1;
+            StepFrame(dt);
+        }
+
+        /// <summary>One animation step of <paramref name="dt"/> seconds. Also used to record the README animations.</summary>
+        internal void StepFrame(double dt)
+        {
             _motionClock += dt;
             StepShellAnimation(dt);
 

@@ -1,23 +1,44 @@
 <p align="center"><img src="docs/icon.png" width="96" alt="Docklet icon"></p>
 
-# Docklet
+<h1 align="center">Docklet</h1>
 
-Docklet is a dock launcher for Windows. You can make separate docks for games, browsers or work apps, and style each one in a studio with a live preview.
+<p align="center">
+A dock launcher for Windows that you can shape the way you like.<br>
+Make separate docks for games, browsers and work apps, then style each one in a studio with a live preview.
+</p>
+
+<p align="center">
+  <a href="https://github.com/ANO3457/Docklet/releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/ANO3457/Docklet?label=download&style=flat-square"></a>
+  <a href="https://github.com/ANO3457/Docklet/actions/workflows/build.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/ANO3457/Docklet/build.yml?branch=main&style=flat-square"></a>
+  <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=flat-square">
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-green?style=flat-square"></a>
+</p>
+
+<p align="center"><img src="docs/media/magnify.gif" width="540" alt="Icons growing under the pointer as it moves along the dock"></p>
+
+## What it looks like
+
+| Frame lighting | Color twinkle on icon borders |
+| --- | --- |
+| ![The dock frame cycling through colors](docs/media/lighting.gif) | ![Each icon border glowing in its own rhythm and moving to the next color](docs/media/twinkle.gif) |
+| **3D wheel, scrolled with the mouse wheel** | **Animated case background** |
+| ![A 3D wave of icons gliding to the next icon on each wheel notch](docs/media/wheel.gif) | ![Northern-lights ribbons drifting inside the dock](docs/media/case.gif) |
 
 ![The Docklet Studio editor with a live preview and the theme gallery](docs/screenshots/studio.png)
 
 ## Features
 
-- **Several docks.** Each dock can be horizontal or vertical and has its own position, theme and shortcuts. Drag icons on the dock to reorder them.
-- **Magnify effect.** Icons grow under the pointer and bounce when you launch them. Tiles, a 3D wheel and other effects are available as options.
-- **Running-app dots.** A small dot sits under every shortcut whose program is running.
-- **Theme gallery.** More than twenty themes, including glass, neon, matte and retro styles. Frame shapes include a pill, open rails and floating islands. Frame lighting can cycle through RGB colors.
-- **Wallpaper tint.** The dock can take its color from your desktop picture and update when the picture changes.
-- **Right-click menu.** Open a program's recent files, browse the contents of a folder shortcut, or change an icon. If a shortcut's file has moved, Docklet asks you to pick the new location.
-- **Hide at the edge.** A dock resting against a screen edge slides away when the pointer leaves. Push the pointer into the edge to bring it back.
-- **Dim at night.** Between 22:00 and 07:00 the dock fades until you point at it.
-- **Game mode.** Docklet pauses its animations while a full-screen game runs. It can also hide or fully close for the games you list.
+- **As many docks as you want.** Each dock can be horizontal or vertical, with its own position, theme and shortcuts. Line docks up with one click from the right-click menu.
+- **Icon effects.** Magnify, bounce, spotlight, fish-eye, a 3D wheel and more. Scrolling glides on a spring, so it stays smooth on 60, 120 and 144 Hz screens and with touchpads.
+- **Lighting.** The frame and icon borders can run RGB waves, a slow calm fade, a single steady color, or light up where the pointer is. You pick up to seven colors.
+- **Case animations.** Northern lights, RGB flow, plasma, rain, breathing and stars, each with a speed setting.
+- **More than twenty themes.** Glass, neon, matte and retro looks. One theme follows the Windows light or dark mode and accent color. You can save a look to a file and share it.
+- **Add anything.** Drag files, folders or shortcuts onto a dock. Recycle Bin, This PC, Documents, Downloads, Settings and other Windows places are one click away. Drag an icon off an unlocked dock to remove it.
+- **Handy right-click menu.** Open a program's recent files, browse a folder's contents, or empty the Recycle Bin.
+- **Running-app dots and live window previews.** Hover a running app to see its window.
+- **Gets out of the way.** Hide a dock at the screen edge, dim it at night, and let game mode pause animations or fully close Docklet while a game runs.
 - **Global shortcut.** One key combination closes Docklet completely and opens it again. The default is **Ctrl + Alt + F10**.
+- **Light on resources.** Animations sleep when nothing moves.
 - **Languages.** English, Turkish, German and Spanish. Docklet follows the Windows display language and falls back to English.
 
 | Magnify on hover | Vertical dock |
@@ -28,11 +49,11 @@ Docklet is a dock launcher for Windows. You can make separate docks for games, b
 
 ## Install
 
-1. Download the ZIP from the latest release and extract it to a folder you plan to keep.
+1. Download the ZIP from the [latest release](https://github.com/ANO3457/Docklet/releases/latest) and extract it to a folder you plan to keep.
 2. Keep `Docklet.exe`, `DockletHotkey.exe` and `Docklet.ico` together, then start `Docklet.exe`.
 3. Right-click a dock to add apps or open the studio.
 
-Docklet runs on Windows 10 and 11 and needs .NET Framework 4.x, which Windows includes. Settings are saved in `%APPDATA%\Docklet\docks.json`. The release is not code-signed, so Windows SmartScreen may ask before the first start.
+Docklet runs on Windows 10 and 11 and needs .NET Framework 4.x, which Windows includes. No installer and no admin rights are needed. Settings are saved in `%APPDATA%\Docklet\docks.json`. The release is not code-signed, so Windows SmartScreen may ask before the first start.
 
 To start Docklet with Windows, turn on **System → Show Dock at sign-in**. **Enable the hotkey at sign-in** keeps the shortcut working before you open Docklet.
 
@@ -47,7 +68,12 @@ You need 64-bit Windows. Run these commands in PowerShell:
 
 `build.ps1` compiles both programs with the .NET Framework compiler that ships with Windows and writes them to `build/`. The selftest uses a temporary profile and exits with code 0 when every check passes. Add `--english`, `--german` or `--spanish` to test another language. On failure the details are written to `%TEMP%\dock_selftest_err.txt`.
 
-`./build/Docklet.exe --screenshots <folder>` renders the demo images used in this README. `./package.ps1` builds the portable ZIP in `dist/`, without any personal settings.
+Other tools:
+
+- `./build/Docklet.exe --screenshots <folder>` renders the demo images used in this README.
+- `./build/Docklet.exe --gifframes <folder>` records the demo animations, and `python tools/make-gifs.py <folder> docs/media` turns them into GIFs (needs Pillow).
+- `./build/Docklet.exe --fpsbench <report.txt>` measures frame times for every effect.
+- `./package.ps1` builds the portable ZIP in `dist/`, without any personal settings.
 
 ## Report a problem
 

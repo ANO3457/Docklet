@@ -995,6 +995,63 @@ namespace DockApp
             bench.Start(EffectPreset.All.Select(ef => ef.Key), new[] { "DockBreathe", "CursorStealthWake", "PrismChase", "CalmFade" });
         }
 
+        /// <summary>
+        /// "--gifframes &lt;dir&gt;": numbered PNG frames of a few short demos (magnify sweep, 3D wheel scrolling,
+        /// frame lighting, color twinkle, case animation) for the README animations. tools/make-gifs.py joins them.
+        /// </summary>
+        internal void RenderGifFrames(string outDir)
+        {
+            Directory.CreateDirectory(outDir);
+            var first = Config.Docks.First();
+            var win = GetWindow(first.Id);
+            string sysDir = Environment.GetFolderPath(Environment.SpecialFolder.System);
+            string winDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            foreach (var exe in new[] { Path.Combine(winDir, "explorer.exe"), Path.Combine(sysDir, "notepad.exe"), Path.Combine(sysDir, "calc.exe"),
+                Path.Combine(sysDir, "mspaint.exe"), Path.Combine(sysDir, "cmd.exe"), Path.Combine(sysDir, "taskmgr.exe"), Path.Combine(sysDir, "control.exe"),
+                Path.Combine(sysDir, "charmap.exe"), Path.Combine(sysDir, "magnify.exe"), Path.Combine(sysDir, "osk.exe") })
+                if (File.Exists(exe)) win.AddPath(exe);
+            first.Title = "Demo";
+            win.UpdateRunning(new HashSet<string> { "explorer", "calc" });
+            var allItems = first.Items.ToList();
+            const double dt = 1.0 / 25.0;
+            Action<string, Action<DockProfile>, double, Action<double>> clip = (name, setup, seconds, drive) =>
+            {
+                ThemePalette.Get("MacDark").ApplySignatureHarmony(first);
+                first.Theme = "MacDark";
+                first.IsVertical = false;
+                first.CardBackdropMode = "None";
+                first.EffectMode = "Magnify";
+                first.ReactiveMode = "Off";
+                first.IconRimMode = "None";
+                first.ShellAnimation = "Off";
+                first.IconSize = 46;
+                // Seven icons that all fit; the wheel clip puts the rest back and shows five at a time.
+                first.Items = allItems.Take(7).ToList();
+                first.TrackLengthPx = 7 * 61;
+                setup(first);
+                win.ApplyProfileAndRebuild(false);
+                win.CenterOnPrimaryScreen();
+                win.BenchPointer(-1);
+                for (int k = 0; k < 10; k++) win.StepFrame(dt); // settle
+                string dir = Path.Combine(outDir, name);
+                Directory.CreateDirectory(dir);
+                int frames = (int)Math.Round(seconds / dt);
+                for (int f = 0; f < frames; f++)
+                {
+                    drive(f * dt);
+                    win.StepFrame(dt);
+                    SaveVisual(win, Path.Combine(dir, f.ToString("D3") + ".png"), 1);
+                }
+                win.BenchPointer(-1);
+            };
+            clip("magnify", p => { }, 3.2, t => win.BenchPointer(t < 0.3 ? -1 : 0.5 - 0.42 * Math.Cos((t - 0.3) * Math.PI * 2 / 2.9)));
+            clip("wheel", p => { p.EffectMode = "Hybrid3DWave"; p.Theme = "LiquidGlass"; ThemePalette.Get("LiquidGlass").ApplySignatureHarmony(p); p.CardBackdropMode = "Auto"; p.Items = allItems.ToList(); p.TrackLengthPx = 5 * 61; },
+                3.6, t => { int step = (int)Math.Round(t / dt); if (step % 15 == 5) win.ScrollByWheel(step < 50 ? -120 : 120); });
+            clip("lighting", p => { p.ReactiveMode = "PrismChase"; p.AuraAffectFrame = true; p.AuraColors = new List<string> { "LaserCyan", "HotPink", "CyberYellow" }; }, 3.2, t => { });
+            clip("twinkle", p => { p.IconRimMode = "ColorTwinkle"; p.CardBackdropMode = "Auto"; p.IconRimColors = new List<string> { "LaserCyan", "HotPink", "CyberYellow" }; }, 4.0, t => { });
+            clip("case", p => { p.ShellAnimation = "Aurora"; p.AuraColors = new List<string> { "LaserCyan", "HotPink", "#7C3AED" }; }, 3.2, t => { });
+        }
+
         public void RenderScreenshots(string outDir)
         {
             Directory.CreateDirectory(outDir);
@@ -1213,11 +1270,16 @@ namespace DockApp
 
         private static void SaveVisual(Window window, string path)
         {
+            SaveVisual(window, path, 2);
+        }
+
+        private static void SaveVisual(Window window, string path, int scale)
+        {
             window.UpdateLayout();
             window.Dispatcher.Invoke(new Action(() => { }), System.Windows.Threading.DispatcherPriority.Render);
             int w = (int)Math.Ceiling(window.ActualWidth), h = (int)Math.Ceiling(window.ActualHeight);
             if (w <= 0 || h <= 0) return;
-            var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap(w * 2, h * 2, 192, 192, PixelFormats.Pbgra32);
+            var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap(w * scale, h * scale, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
             bmp.Render(window);
             var png = new System.Windows.Media.Imaging.PngBitmapEncoder();
             png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
@@ -1695,7 +1757,9 @@ namespace DockApp
             string shotDir = shotIndex >= 0 && shotIndex + 1 < args.Length ? Path.GetFullPath(args[shotIndex + 1]) : null;
             int benchIndex = Array.FindIndex(args, a => string.Equals(a, "--fpsbench", StringComparison.OrdinalIgnoreCase));
             string benchFile = benchIndex >= 0 && benchIndex + 1 < args.Length ? Path.GetFullPath(args[benchIndex + 1]) : null;
-            bool selfTest = shotDir != null || benchFile != null || args.Any(a => string.Equals(a, "--selftest", StringComparison.OrdinalIgnoreCase));
+            int gifIndex = Array.FindIndex(args, a => string.Equals(a, "--gifframes", StringComparison.OrdinalIgnoreCase));
+            string gifDir = gifIndex >= 0 && gifIndex + 1 < args.Length ? Path.GetFullPath(args[gifIndex + 1]) : null;
+            bool selfTest = shotDir != null || benchFile != null || gifDir != null || args.Any(a => string.Equals(a, "--selftest", StringComparison.OrdinalIgnoreCase));
             if (selfTest)
             {
                 // Isolate selftest config so user's real %APPDATA%\Docklet\docks.json is NEVER touched!
@@ -1758,7 +1822,8 @@ namespace DockApp
                             try
                             {
                                 if (benchFile != null) { mgr.RunFpsBench(benchFile); return; }
-                                if (shotDir != null) mgr.RenderScreenshots(shotDir);
+                                if (gifDir != null) mgr.RenderGifFrames(gifDir);
+                                else if (shotDir != null) mgr.RenderScreenshots(shotDir);
                                 else mgr.RunAutomatedSmokeSuite();
                             }
                             catch (Exception ex)
