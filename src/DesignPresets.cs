@@ -359,6 +359,46 @@ namespace DockApp
                 AuraColors = new[] { "MatteNavy", "Periwinkle" }, AuraSpeedPercent = 45, AuraGlowPercent = 20,
                 NeonColor = "Periwinkle", IconRimMode = "None", IconRimColors = new[] { "Periwinkle", "MatteNavy" }, IndicatorColor = "Periwinkle"
             },
+            new DesignPreset
+            {
+                Key = "PeachLava", Name = "Şeftali lambası", Description = "Sıcak şeftali tonları, yavaşça yükselip alçalan lav damlaları.",
+                Theme = "SakuraBlossom", FrameStyle = "CapsulePill", ShellFillMode = "Smoked", ShellFillColor = "#544568",
+                GradientStart = "#544568", GradientEnd = "#204B66", IconShape = "Pebble", CardBackdropMode = "None",
+                EffectMode = "HopHover", ReactiveMode = "CalmFade",
+                ShellAnimation = "Lava", ShellAnimSpeedPercent = 55, ShellAnimIntensity = 60, ShellAnimColors = new[] { "#FFB38A", "#FF8FA3", "#FFD6A5" },
+                AuraColors = new[] { "MatteTerracotta", "MatteDustyRose", "Champagne" }, AuraSpeedPercent = 50, AuraGlowPercent = 20,
+                NeonColor = "MatteDustyRose", IconRimMode = "HoverGlow", IconRimColors = new[] { "MatteDustyRose", "Champagne" }, IndicatorColor = "Champagne"
+            },
+            new DesignPreset
+            {
+                Key = "RainyCafe", Name = "Yağmurlu kafe", Description = "Kehribar ışıklar önünde camdan süzülen damlalar, sıcak ve dingin.",
+                Theme = "ObsidianGold", FrameStyle = "GlassBar", ShellFillMode = "Smoked", ShellFillColor = "#544568",
+                GradientStart = "#544568", GradientEnd = "#204B66", IconShape = "Soft", CardBackdropMode = "None",
+                EffectMode = "Magnify", ReactiveMode = "SingleBreathe",
+                ShellAnimation = "GlassRain", ShellAnimSpeedPercent = 60, ShellAnimIntensity = 60, ShellAnimColors = new[] { "#E0A458", "#C97B63", "#F2D0A4" },
+                AuraColors = new[] { "Champagne", "MatteSand" }, AuraSpeedPercent = 45, AuraGlowPercent = 20,
+                NeonColor = "Champagne", IconRimMode = "None", IconRimColors = new[] { "Champagne", "MatteSand" }, IndicatorColor = "Champagne"
+            },
+            new DesignPreset
+            {
+                Key = "MintSea", Name = "Nane denizi", Description = "Açık turkuaz gökyüzü, solgun bir güneş ve ağır ağır gelen dalgalar.",
+                Theme = "DeepOcean", FrameStyle = "CapsulePill", ShellFillMode = "Theme", ShellFillColor = "#544568",
+                GradientStart = "#544568", GradientEnd = "#204B66", IconShape = "Circle", CardBackdropMode = "None",
+                EffectMode = "MacWave", ReactiveMode = "CalmFade",
+                ShellAnimation = "Sea", ShellAnimSpeedPercent = 55, ShellAnimIntensity = 65, ShellAnimColors = new[] { "#9EE6D8", "#5FC4C4", "#FFF1B5" },
+                AuraColors = new[] { "AquaMint", "IceCyan" }, AuraSpeedPercent = 45, AuraGlowPercent = 20,
+                NeonColor = "AquaMint", IconRimMode = "SoftBreathing", IconRimColors = new[] { "AquaMint", "IceCyan" }, IndicatorColor = "AquaMint"
+            },
+            new DesignPreset
+            {
+                Key = "AutumnLeaves", Name = "Sonbahar", Description = "Hardal ve kiremit tonları, dönerek süzülen yapraklar.",
+                Theme = "Win11Dark", FrameStyle = "BevelSlab", ShellFillMode = "Smoked", ShellFillColor = "#544568",
+                GradientStart = "#544568", GradientEnd = "#204B66", IconShape = "Squircle", CardBackdropMode = "None",
+                EffectMode = "Breeze", ReactiveMode = "CalmFade",
+                ShellAnimation = "Leaves", ShellAnimSpeedPercent = 55, ShellAnimIntensity = 60, ShellAnimColors = new[] { "#7A8450", "#E9A23B", "#C8553D", "#F4D35E" },
+                AuraColors = new[] { "MatteOlive", "MatteTerracotta", "MatteSand" }, AuraSpeedPercent = 45, AuraGlowPercent = 20,
+                NeonColor = "MatteSand", IconRimMode = "HoverGlow", IconRimColors = new[] { "MatteSand", "MatteTerracotta" }, IndicatorColor = "MatteSand"
+            },
         };
     }
 }
