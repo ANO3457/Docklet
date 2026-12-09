@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Option lists stay open after a pick and close only when you fold them.
+
 ## 0.2.0 (2026-12-09)
 
 - New icon-rim mode, Icons Appear on Approach: icons and their rims stay hidden and only the case shows; the icons nearest the pointer fade in with rims in your colors.
@@ -8,7 +12,7 @@
 - Case animations have their own colors, picked right under the animation on the Appearance page. Existing docks start from their case light colors.
 - Eight more case animations that look clearly different: scanner, comet, equalizer, flames, bubbles, ripples, neon stripes and mosaic.
 - Case animations are picked from a gallery of large moving previews in your own colors. Speed, brightness and the amount of pieces are sliders now, and the animation can run the other way.
-- The case animation is a picker card like the others, with a live preview. Its colors and motion settings sit right under the chosen mode, and picking an option in any list folds the list away.
+- The case animation is a picker card like the others, with a live preview. Its colors and motion settings sit right under the chosen mode.
 - The scanner case animation follows the pointer: its bright core and trail chase the pointer along the case and sway in the middle when the pointer is away.
 - Twenty-five ready-made color palettes, such as northern lights, galaxy, lava, sakura, synthwave and rainbow. They work for the case light, the icon rims and the case animation.
 - Color Twinkle picks each glow's color at random instead of walking the colors in order, and neighbouring icons avoid fading into the same color.

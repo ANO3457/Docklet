@@ -2359,8 +2359,6 @@ namespace DockApp
                 ApplyChoice(p => p.ShellAnimation = key);
                 RefreshAuraDynamicControls(SelectedProfile());
                 RefreshShellAnimColors(SelectedProfile());
-                ExpandShellAnimGallery(false);
-                _shellAnimHeader.BringIntoView();
             };
             _shellAnimCards[key] = card;
             return card;
@@ -2722,8 +2720,8 @@ namespace DockApp
                     button.Margin = new Thickness(0, 0, 6, 6);
                     button.VerticalAlignment = VerticalAlignment.Stretch;
                     System.Windows.Automation.AutomationProperties.SetName(button, choice.Label);
-                    // Picking folds the list away, so the chosen option's own settings sit right under its card.
-                    button.Click += (sender, args) => { apply(choice.Key); Expand(false); _header.Focus(); _header.BringIntoView(); };
+                    // The list stays open after a pick; only the user folds it (header click or Esc).
+                    button.Click += (sender, args) => apply(choice.Key);
                     _rows.Add(choice.Key, button);
                     _options.Children.Add(button);
                 }
