@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.4 (2026-12-09)
+
+- Checks that automatic updates work end to end. No other changes from 0.2.3.
+
 ## 0.2.3 (2026-12-09)
 
 - Automatic updates: when a new release is out, Docklet asks on start with Update or Later. Update downloads it, replaces the old program files and reopens; settings and saved looks stay.
