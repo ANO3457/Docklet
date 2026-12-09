@@ -1190,19 +1190,22 @@ namespace DockApp
             // Case animations, a few seconds in, with a three-color sequence.
             foreach (bool vertical in new[] { false, true })
                 foreach (string anim in ShellAnimator.Modes)
-                {
-                    first.IsVertical = vertical;
-                    first.FrameStyle = "ThemeDefault";
-                    first.ReactiveMode = "Off";
-                    first.AuraColors = new List<string> { "Cyan", "Ultraviolet", "Emerald" };
-                    first.ShellAnimation = anim;
-                    win.ApplyProfileAndRebuild(false);
-                    win.CenterOnPrimaryScreen();
-                    win.SimulateHover(-1);
-                    win.ShellAnimationTimeForTest(3.0);
-                    SaveVisual(win, Path.Combine(outDir, "anim-" + (vertical ? "v-" : "h-") + anim + ".png"));
-                }
+                    foreach (int strength in vertical ? new[] { 40 } : new[] { 40, 100 })
+                    {
+                        first.IsVertical = vertical;
+                        first.FrameStyle = "ThemeDefault";
+                        first.ReactiveMode = "Off";
+                        first.AuraColors = new List<string> { "Cyan", "Ultraviolet", "Emerald" };
+                        first.ShellAnimation = anim;
+                        first.ShellAnimIntensity = strength;
+                        win.ApplyProfileAndRebuild(false);
+                        win.CenterOnPrimaryScreen();
+                        win.SimulateHover(-1);
+                        win.ShellAnimationTimeForTest(3.0);
+                        SaveVisual(win, Path.Combine(outDir, "anim-" + (vertical ? "v-" : "h-") + anim + "-" + strength + ".png"));
+                    }
             first.ShellAnimation = "Off";
+            first.ShellAnimIntensity = 40;
             first.IsVertical = false;
             first.ReactiveMode = "Off";
             first.FrameStyle = "ThemeDefault";

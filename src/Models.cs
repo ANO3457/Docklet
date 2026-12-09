@@ -46,6 +46,7 @@ namespace DockApp
         public string ShellFillColor { get; set; }
         public string ShellAnimation { get; set; }      // "Off" or a ShellAnimator.Modes key; colors come from AuraColors.
         public int ShellAnimSpeedPercent { get; set; }  // 50 slow, 100 normal, 180 fast.
+        public int ShellAnimIntensity { get; set; }     // 25 very soft .. 100 vivid; how strongly the case animation shows behind the icons.
         public string FrameCustomColor { get; set; } // "Auto" or any NeonPreset key or "#RRGGBB"
         public string IconShape { get; set; }        // "Auto", "Sharp", "Squircle", "Circle"
         public string CardBackdropMode { get; set; } // "Auto", "TintedGlass", "DarkSolid", "Transparent"
@@ -94,6 +95,7 @@ namespace DockApp
             ShellFillColor = "#544568";
             ShellAnimation = "Off";
             ShellAnimSpeedPercent = 100;
+            ShellAnimIntensity = 40;
             GradientStart = "#544568";
             GradientEnd = "#204B66";
             FrameCustomColor = "Auto";

@@ -54,6 +54,7 @@ namespace DockApp
         private ChoiceField _shellFillChoice;
         private ChoiceField _shellAnimChoice;
         private ChoiceField _shellAnimSpeedChoice;
+        private ChoiceField _shellAnimIntensityChoice;
         private bool _applyFullThemeHarmony = true;
         private PillSwitch _themeHarmonySwitch;
 
@@ -805,17 +806,34 @@ namespace DockApp
             animChoices.Add(new Choice("Rain", Localization.Text("Işık yağmuru"), Localization.Text("İnce ışık çizgileri aşağı doğru akar.")));
             animChoices.Add(new Choice("Breathe", Localization.Text("Nefes alan geçiş"), Localization.Text("Renk geçişi yavaşça parlayıp söner.")));
             animChoices.Add(new Choice("Stars", Localization.Text("Yıldızlı gece"), Localization.Text("Koyu gökte küçük yıldızlar parıldar.")));
+            animChoices.Add(new Choice("Fireflies", Localization.Text("Ateş böcekleri"), Localization.Text("Seçtiğin renklerde küçük ışıklar yavaşça süzülür.")));
+            animChoices.Add(new Choice("Waves", Localization.Text("Renk dalgaları"), Localization.Text("Seçtiğin renkler katman katman dalgalanır.")));
+            animChoices.Add(new Choice("Sweep", Localization.Text("Işık süzülmesi"), Localization.Text("Renk geçişinin üstünden ara ara yumuşak bir parıltı geçer.")));
             _shellAnimChoice = new ChoiceField(Localization.Text("Kasa animasyonu"), ShellAnimSample, animChoices, key => { ApplyChoice(p => p.ShellAnimation = key); RefreshAuraDynamicControls(SelectedProfile()); });
             stack.Children.Add(_shellAnimChoice.Root);
             _shellAnimSpeedChoice = new ChoiceField(Localization.Text("Animasyon hızı"), null, new[] {
                 new Choice("50", Localization.Text("Yavaş")), new Choice("100", Localization.Text("Normal")), new Choice("180", Localization.Text("Hızlı"))
             }, key => ApplyChoice(p => p.ShellAnimSpeedPercent = int.Parse(key)));
             stack.Children.Add(_shellAnimSpeedChoice.Root);
-            stack.Children.Add(new TextBlock
+            _shellAnimIntensityChoice = new ChoiceField(Localization.Text("Animasyon yoğunluğu"), null, new[] {
+                new Choice("25", Localization.Text("Çok hafif")), new Choice("40", Localization.Text("Hafif")),
+                new Choice("65", Localization.Text("Orta")), new Choice("100", Localization.Text("Canlı"))
+            }, key => ApplyChoice(p => p.ShellAnimIntensity = int.Parse(key)));
+            stack.Children.Add(_shellAnimIntensityChoice.Root);
+            var animColorRow = new DockPanel { Margin = new Thickness(10, -2, 10, 12), LastChildFill = true };
+            var pickColors = MakeToolbarBtn(Localization.Text("Renkleri seç"), false, () =>
+            {
+                SwitchTab(1);
+                Dispatcher.BeginInvoke(new Action(() => _auraColorSequencerPanel.BringIntoView()), System.Windows.Threading.DispatcherPriority.Loaded);
+            });
+            DockPanel.SetDock(pickColors, Dock.Right);
+            animColorRow.Children.Add(pickColors);
+            animColorRow.Children.Add(new TextBlock
             {
                 Text = Localization.Text("Animasyon renklerini kasa ışığının Renk Dizisi'nden alır."),
-                Foreground = FgSecondary, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(10, -2, 10, 12)
+                Foreground = FgSecondary, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center
             });
+            stack.Children.Add(animColorRow);
             stack.Children.Add(MakeSectionTitle(Localization.Text("Simge kutusu"), ""));
             stack.Children.Add(_shapeChoice.Root);
             stack.Children.Add(_backdropChoice.Root);
@@ -2191,7 +2209,7 @@ namespace DockApp
         {
             if (!ShellAnimator.IsOn(key)) return SampleTile(30, 18, 6, BgCardSel, BdActive);
             var cols = new[] { WpfColor.FromRgb(34, 211, 238), WpfColor.FromRgb(168, 85, 247), WpfColor.FromRgb(16, 245, 160) };
-            var anim = new ShellAnimator(key, cols, false, 60, 36, 1.0);
+            var anim = new ShellAnimator(key, cols, false, 60, 36, 1.0, 0.7);
             var tile = SampleTile(30, 18, 6, anim.Brush, BdActive);
             var entry = new KeyValuePair<FrameworkElement, ShellAnimator>(tile, anim);
             _animSamples.Add(entry);
@@ -2726,6 +2744,7 @@ namespace DockApp
             _shellFillChoice.Select(p.ShellFillMode, "Theme");
             _shellAnimChoice.Select(ShellAnimator.IsOn(p.ShellAnimation) ? p.ShellAnimation : "Off", "Off");
             _shellAnimSpeedChoice.Select(p.ShellAnimSpeedPercent <= 70 ? "50" : p.ShellAnimSpeedPercent >= 140 ? "180" : "100", "100");
+            _shellAnimIntensityChoice.Select(p.ShellAnimIntensity <= 32 ? "25" : p.ShellAnimIntensity <= 52 ? "40" : p.ShellAnimIntensity <= 82 ? "65" : "100", "40");
             _backdropChoice.Select(p.CardBackdropMode, "Auto");
             _effectChoice.Select(p.EffectMode, ThemePalette.Get(p.Theme).DefaultEffect ?? "Hybrid3DWave");
             _auraChoice.Select(p.ReactiveMode, "Off");

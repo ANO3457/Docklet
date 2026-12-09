@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Case animations are now a quiet background by default: colors are muted and the lane under the icons is shaded. A new strength setting (very soft, soft, medium, vivid) brings back the bright look.
+- Three new case animations in your own colors: fireflies, color waves and a light sweep.
+- A Pick colors button next to the case animation opens the Color Sequence.
+
 ## 0.1.0 (unreleased)
 
 First public release.
