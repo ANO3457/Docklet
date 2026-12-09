@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.2 (2026-12-09)
 
 - Much lighter in the background: shelf icon shadows are drawn once instead of on every frame, and an invisible frame glow is switched off. With several glowing docks this halves the CPU work and cuts memory and GPU use, with the same look and smoothness.
 - Docks stop drawing while the PC is locked.
