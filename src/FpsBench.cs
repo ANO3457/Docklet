@@ -96,6 +96,54 @@ namespace DockApp
             Next();
         }
 
+        /// <summary>
+        /// "--fpsbench report.txt --case": every case animation in both directions with the pointer sweeping the dock,
+        /// heavy settings, the approach and color twinkle rims, and three docks animating at once.
+        /// </summary>
+        internal void StartCase()
+        {
+            Action<bool, string, int, int, string> set = (v, anim, amount, speed, rim) =>
+            {
+                _p.IsVertical = v; _p.EffectMode = "Magnify"; _p.ReactiveMode = "Off"; _p.IconRimMode = rim;
+                _p.ShellAnimation = anim; _p.ShellAnimIntensity = 40; _p.ShellAnimAmount = amount; _p.ShellAnimSpeedPercent = speed;
+                _p.ShellAnimColors = new List<string> { "#00FFA3", "#03E1FF", "#7C3AED", "#DC1FFF" };
+                _p.IconRimColors = new List<string> { "#FF5E62", "#FFD166", "#00B4D8", "#B967FF" };
+                Apply();
+            };
+            Action<double> sweep = t => _win.BenchPointer(0.5 + 0.47 * Math.Sin(t * Math.PI * 2 / 1.3));
+            _runs.Add(new Run { Name = "h no animation pointer (baseline)", Setup = () => set(false, "Off", 100, 100, "None"), Drive = sweep });
+            foreach (bool vertical in new[] { false, true })
+                foreach (string mode in ShellAnimator.Modes)
+                {
+                    bool v2 = vertical; string m = mode;
+                    _runs.Add(new Run { Name = (v2 ? "v " : "h ") + m + " pointer", Setup = () => set(v2, m, 100, 100, "None"), Drive = sweep });
+                }
+            foreach (string mode in new[] { "Visor", "Stars", "Rain", "Bubbles", "Equalizer", "Fire", "Mosaic", "Comet" })
+            {
+                string m = mode;
+                _runs.Add(new Run { Name = "h " + m + " max amount + 300% speed", Setup = () => set(false, m, 200, 300, "None"), Drive = sweep });
+            }
+            _runs.Add(new Run { Name = "h Visor pointer still (idle sway)", Setup = () => set(false, "Visor", 100, 100, "None"), Drive = t => { } });
+            _runs.Add(new Run { Name = "h rim ApproachReveal pointer", Setup = () => set(false, "Off", 100, 100, "ApproachReveal"), Drive = sweep });
+            _runs.Add(new Run { Name = "h rim ColorTwinkle pointer", Setup = () => set(false, "Off", 100, 100, "ColorTwinkle"), Drive = sweep });
+            _runs.Add(new Run { Name = "h rim ColorTwinkle idle", Setup = () => set(false, "Off", 100, 100, "ColorTwinkle"), Drive = t => { } });
+            _runs.Add(new Run { Name = "h Visor + ColorTwinkle + reveal-free pointer", Setup = () => set(false, "Visor", 100, 100, "ColorTwinkle"), Drive = sweep });
+            _runs.Add(new Run
+            {
+                Name = "3 docks: Visor+ColorTwinkle, Fire, Equalizer, pointer on first",
+                Setup = () =>
+                {
+                    set(false, "Visor", 100, 100, "ColorTwinkle");
+                    var w2 = _mgr.AddBenchDock(1); var p2 = w2.Profile; p2.ShellAnimation = "Fire"; p2.ShellAnimColors = new List<string> { "#FF4800", "#FFC300" }; w2.ApplyProfileAndRebuild(false);
+                    var w3 = _mgr.AddBenchDock(2); var p3 = w3.Profile; p3.IsVertical = true; p3.ShellAnimation = "Equalizer"; p3.IconRimMode = "ApproachReveal"; w3.ApplyProfileAndRebuild(false);
+                },
+                Drive = sweep
+            });
+            _out.AppendLine("run | fps | screen Hz | slow frames (>1.5x refresh) | worst frame ms | UI work avg/max ms");
+            CompositionTarget.Rendering += OnRendering;
+            Next();
+        }
+
         private ScrollViewer _studioPage;
         private int _studioDir = 1;
 

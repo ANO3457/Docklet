@@ -52,7 +52,11 @@ namespace DockApp
         private ChoiceField _shapeChoice;
         private ChoiceField _backdropChoice;
         private ChoiceField _shellFillChoice;
-        private TextBlock _shellAnimSectionValue;
+        private TextBlock _shellAnimSectionValue, _shellAnimHeaderDetail;
+        private Button _shellAnimHeader;
+        private Border _shellAnimHeaderThumb, _shellAnimGalleryHost, _shellAnimOptionsCard, _shellAnimSwatchHost;
+        private System.Windows.Shapes.Path _shellAnimChevron;
+        private string _shellAnimThumbSig;
         private System.Windows.Controls.Primitives.UniformGrid _shellAnimGallery;
         private readonly Dictionary<string, Border> _shellAnimCards = new Dictionary<string, Border>();
         private string _shellAnimGallerySig;
@@ -809,9 +813,8 @@ namespace DockApp
             stack.Children.Add(harmony);
             stack.Children.Add(_frameChoice.Root);
             stack.Children.Add(_shellFillChoice.Root);
-            stack.Children.Add(MakeCollapsibleSection(Localization.Text("Kasa animasyonu"), "ShellAnimGallery", BuildShellAnimGallery(), out _shellAnimSectionValue));
-            stack.Children.Add(BuildShellAnimSettings());
-            stack.Children.Add(BuildShellAnimColorPanel());            stack.Children.Add(MakeSectionTitle(Localization.Text("Simge kutusu"), ""));
+            stack.Children.Add(BuildShellAnimPicker());
+            stack.Children.Add(MakeSectionTitle(Localization.Text("Simge kutusu"), ""));
             stack.Children.Add(_shapeChoice.Root);
             stack.Children.Add(_backdropChoice.Root);
 
@@ -1091,7 +1094,6 @@ namespace DockApp
             // Interactive Numbered Stop Pills (1 .. 7)
             _auraStopChipsPanel = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
             seqStack.Children.Add(_auraStopChipsPanel);
-            seqStack.Children.Add(new TextBlock { Text = Localization.Text("Hazır paletler"), FontSize = 11.5, Foreground = FgSecondary, Margin = new Thickness(0, 0, 0, 6) });
             seqStack.Children.Add(BuildColorPalettes(colors =>
             {
                 var p = SelectedProfile();
@@ -1299,7 +1301,6 @@ namespace DockApp
 
             _iconRimStopChipsPanel = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
             rimSeqStack.Children.Add(_iconRimStopChipsPanel);
-            rimSeqStack.Children.Add(new TextBlock { Text = Localization.Text("Hazır paletler"), FontSize = 11.5, Foreground = FgSecondary, Margin = new Thickness(0, 0, 0, 6) });
             rimSeqStack.Children.Add(BuildColorPalettes(colors =>
             {
                 var p = SelectedProfile();
@@ -2307,7 +2308,26 @@ namespace DockApp
                 kv.Value.BorderBrush = sel ? Accent : BdSubtle;
                 kv.Value.Background = sel ? BgCardSel : BgCard;
             }
-            if (_shellAnimSectionValue != null) _shellAnimSectionValue.Text = ShellAnimName(cur);
+            if (_shellAnimSectionValue != null)
+            {
+                _shellAnimSectionValue.Text = ShellAnimName(cur);
+                string detail = Localization.Text("Kasa sabit dolgusuyla kalır.");
+                foreach (var m in ShellAnimInfo) if (string.Equals(m[0], cur, StringComparison.OrdinalIgnoreCase)) detail = Localization.Text(m[2]);
+                _shellAnimHeaderDetail.Text = detail;
+                string tsig = sig + "|" + cur;
+                if (tsig != _shellAnimThumbSig)
+                {
+                    _shellAnimThumbSig = tsig;
+                    if (cur == "Off") { _shellAnimHeaderThumb.Background = BgSidebar; }
+                    else
+                    {
+                        var thumbAnim = new ShellAnimator(cur, keys.Select(k => NeonPreset.Get(k).Primary).ToList(), false, 96, 60, 1.5,
+                            new ShellAnimOptions { Intensity = bright, Amount = amount, Reverse = p.ShellAnimReverse, NoIconLane = true });
+                        _shellAnimHeaderThumb.Background = thumbAnim.Brush;
+                        RegisterAnimSample(_shellAnimHeaderThumb, thumbAnim);
+                    }
+                }
+            }
         }
 
         private Border MakeShellAnimCard(string key, string name, string desc, ShellAnimator anim, bool vertical)
@@ -2339,6 +2359,8 @@ namespace DockApp
                 ApplyChoice(p => p.ShellAnimation = key);
                 RefreshAuraDynamicControls(SelectedProfile());
                 RefreshShellAnimColors(SelectedProfile());
+                ExpandShellAnimGallery(false);
+                _shellAnimHeader.BringIntoView();
             };
             _shellAnimCards[key] = card;
             return card;
@@ -2359,14 +2381,84 @@ namespace DockApp
         }
 
         /// <summary>Speed, brightness, amount and direction of the case animation; shown while one is on.</summary>
+        /// <summary>
+        /// The case animation block, laid out like the other picker cards: a header card with a live preview of the
+        /// chosen mode, the mode gallery that folds open under it, and right below the header the chosen mode's own
+        /// colors and motion settings in one calm card.
+        /// </summary>
+        private FrameworkElement BuildShellAnimPicker()
+        {
+            var root = new StackPanel { Margin = new Thickness(0, 0, 0, 8) };
+            _shellAnimHeaderThumb = new Border { Width = 64, Height = 40, CornerRadius = new CornerRadius(8), ClipToBounds = true, Margin = new Thickness(0, 0, 14, 0),
+                VerticalAlignment = VerticalAlignment.Center, BorderBrush = BdSubtle, BorderThickness = new Thickness(1), IsHitTestVisible = false };
+            _shellAnimSectionValue = new TextBlock { Foreground = FgPrimary, FontSize = 13.5, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+            _shellAnimHeaderDetail = new TextBlock { Foreground = FgSecondary, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 0) };
+            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            text.Children.Add(new TextBlock { Text = Localization.Text("Kasa animasyonu"), Foreground = FgSecondary, FontSize = 11.5, Margin = new Thickness(0, 0, 0, 2) });
+            text.Children.Add(_shellAnimSectionValue);
+            text.Children.Add(_shellAnimHeaderDetail);
+            _shellAnimChevron = new System.Windows.Shapes.Path
+            {
+                Data = Geometry.Parse("M 3,5 L 7,9 L 11,5"), Stroke = FgSecondary, StrokeThickness = 1.6,
+                StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round,
+                Width = 14, Height = 14, VerticalAlignment = VerticalAlignment.Center, RenderTransformOrigin = new WpfPoint(0.5, 0.5), Margin = new Thickness(12, 0, 2, 0)
+            };
+            var layout = new DockPanel();
+            DockPanel.SetDock(_shellAnimChevron, Dock.Right);
+            layout.Children.Add(_shellAnimChevron);
+            DockPanel.SetDock(_shellAnimHeaderThumb, Dock.Left);
+            layout.Children.Add(_shellAnimHeaderThumb);
+            layout.Children.Add(text);
+            _shellAnimHeader = new Button { Content = layout, Template = ChoiceField.CardTemplate, Background = BgCard, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                BorderBrush = BdSubtle, BorderThickness = new Thickness(1), Padding = new Thickness(14, 11, 14, 11), Cursor = Cursors.Hand };
+            System.Windows.Automation.AutomationProperties.SetName(_shellAnimHeader, Localization.Text("Kasa animasyonu"));
+            _shellAnimHeader.Click += (s, e) => ExpandShellAnimGallery(_shellAnimGalleryHost.Visibility != Visibility.Visible);
+            root.Children.Add(_shellAnimHeader);
+
+            _shellAnimGalleryHost = new Border { Child = BuildShellAnimGallery(), Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
+            root.Children.Add(_shellAnimGalleryHost);
+
+            // The chosen mode's settings sit right under it: colors first, then motion.
+            _shellAnimOptionsCard = new Border
+            {
+                Background = BgSidebar, BorderBrush = BdSubtle, BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(10), Padding = new Thickness(16, 14, 16, 10), Margin = new Thickness(0, 6, 0, 0)
+            };
+            var opts = new StackPanel();
+            opts.Children.Add(BuildShellAnimColorPanel());
+            opts.Children.Add(new Border { Height = 1, Background = BdSubtle, Margin = new Thickness(0, 12, 0, 8), Opacity = 0.7 });
+            opts.Children.Add(BuildShellAnimSettings());
+            _shellAnimOptionsCard.Child = opts;
+            root.Children.Add(_shellAnimOptionsCard);
+            root.PreviewKeyDown += (s, e) =>
+            {
+                if (e.Key != Key.Escape || _shellAnimGalleryHost.Visibility != Visibility.Visible) return;
+                ExpandShellAnimGallery(false);
+                _shellAnimHeader.Focus();
+                e.Handled = true;
+            };
+            return root;
+        }
+
+        private void ExpandShellAnimGallery(bool open)
+        {
+            _shellAnimGalleryHost.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            _shellAnimChevron.RenderTransform = open ? new RotateTransform(180) : null;
+            _shellAnimChevron.Stroke = open ? Accent : FgSecondary;
+            _shellAnimHeader.BorderBrush = open ? BdActive : BdSubtle;
+        }
+
+        /// <summary>Small headings inside the settings card.</summary>
+        private static TextBlock MakeMiniHeading(string text)
+        {
+            return new TextBlock { Text = text, FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = FgDim, Margin = new Thickness(0, 0, 0, 6) };
+        }
+
         private FrameworkElement BuildShellAnimSettings()
         {
-            _shellAnimSettings = new StackPanel { Margin = new Thickness(0, 6, 0, 6) };
-            var card = new Border
-            {
-                Background = BgSidebar, BorderBrush = BdSubtle, BorderThickness = new Thickness(1.2),
-                CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 8, 14, 8)
-            };
+            _shellAnimSettings = new StackPanel();
+            _shellAnimSettings.Children.Add(MakeMiniHeading(Localization.Text("HAREKET")));
+            var card = new Border();
             var stack = new StackPanel();
             stack.Children.Add(MakeModernSliderRow(Localization.Text("Animasyon hızı"), 20, 300, "%", true, out _shellAnimSpeedSlider, out _shellAnimSpeedVal, v =>
             {
@@ -2441,20 +2533,21 @@ namespace DockApp
         /// <summary>Ready palette buttons; <paramref name="apply"/> gets the palette's colors as hex keys.</summary>
         private FrameworkElement BuildColorPalettes(Action<List<string>> apply)
         {
-            var wrap = new WrapPanel { Margin = new Thickness(0, 2, 0, 8) };
+            var block = new StackPanel { Margin = new Thickness(0, 4, 0, 6) };
+            block.Children.Add(new TextBlock { Text = Localization.Text("Hazır paletler"), FontSize = 11.5, Foreground = FgSecondary, Margin = new Thickness(0, 0, 0, 7) });
+            var wrap = new WrapPanel();
+            block.Children.Add(wrap);
             foreach (var pal in ShellAnimPalettes)
             {
                 var colors = pal.Skip(1).ToList();
                 var grad = new LinearGradientBrush { StartPoint = new WpfPoint(0, 0.5), EndPoint = new WpfPoint(1, 0.5) };
                 for (int i = 0; i < colors.Count; i++)
                     grad.GradientStops.Add(new GradientStop((WpfColor)ColorConverter.ConvertFromString(colors[i]), colors.Count == 1 ? 0 : i / (double)(colors.Count - 1)));
-                var row = new StackPanel { Orientation = Orientation.Horizontal };
-                row.Children.Add(new Border { Width = 34, Height = 12, CornerRadius = new CornerRadius(6), Background = grad, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 7, 0) });
-                row.Children.Add(new TextBlock { Text = Localization.Text(pal[0]), FontSize = 11.5, Foreground = FgPrimary, VerticalAlignment = VerticalAlignment.Center });
+                // Compact gradient pills; the name shows on hover, which keeps 25 palettes to a couple of quiet rows.
                 var btn = new Border
                 {
-                    Child = row, Padding = new Thickness(8, 5, 10, 5), Margin = new Thickness(0, 0, 6, 6),
-                    CornerRadius = new CornerRadius(14), Background = BgCard, BorderBrush = BdSubtle, BorderThickness = new Thickness(1), Cursor = Cursors.Hand
+                    Width = 46, Height = 22, Margin = new Thickness(0, 0, 7, 7),
+                    CornerRadius = new CornerRadius(11), Background = grad, BorderBrush = BdSubtle, BorderThickness = new Thickness(1.5), Cursor = Cursors.Hand
                 };
                 btn.MouseEnter += (s, e) => btn.BorderBrush = Accent;
                 btn.MouseLeave += (s, e) => btn.BorderBrush = BdSubtle;
@@ -2462,7 +2555,7 @@ namespace DockApp
                 btn.MouseLeftButtonUp += (s, e) => apply(colors);
                 wrap.Children.Add(btn);
             }
-            return wrap;
+            return block;
         }
         private static FrameworkElement SurfaceSample(string key)
         {
@@ -2629,7 +2722,8 @@ namespace DockApp
                     button.Margin = new Thickness(0, 0, 6, 6);
                     button.VerticalAlignment = VerticalAlignment.Stretch;
                     System.Windows.Automation.AutomationProperties.SetName(button, choice.Label);
-                    button.Click += (sender, args) => { apply(choice.Key); if (preview == null) { Expand(false); _header.Focus(); } };
+                    // Picking folds the list away, so the chosen option's own settings sit right under its card.
+                    button.Click += (sender, args) => { apply(choice.Key); Expand(false); _header.Focus(); _header.BringIntoView(); };
                     _rows.Add(choice.Key, button);
                     _options.Children.Add(button);
                 }
@@ -2745,11 +2839,7 @@ namespace DockApp
         /// <summary>The case animation's own colors: a chip per color (click to pick it), add/remove, and a palette.</summary>
         private Border BuildShellAnimColorPanel()
         {
-            _shellAnimColorPanel = new Border
-            {
-                Background = BgSidebar, BorderBrush = BdSubtle, BorderThickness = new Thickness(1.2),
-                CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 12, 14, 12), Margin = new Thickness(0, 2, 0, 12)
-            };
+            _shellAnimColorPanel = new Border();
             var panel = new StackPanel();
             var header = new DockPanel { Margin = new Thickness(0, 0, 0, 8), LastChildFill = true };
             var actions = new StackPanel { Orientation = Orientation.Horizontal };
@@ -2777,7 +2867,7 @@ namespace DockApp
             DockPanel.SetDock(actions, Dock.Right);
             header.Children.Add(actions);
             var title = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            title.Children.Add(new TextBlock { Text = Localization.Text("Animasyon renkleri"), FontSize = 12.5, FontWeight = FontWeights.SemiBold, Foreground = FgPrimary, VerticalAlignment = VerticalAlignment.Center });
+            title.Children.Add(new TextBlock { Text = Localization.Text("RENKLER"), FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = FgDim, VerticalAlignment = VerticalAlignment.Center });
             _shellAnimColorCount = new TextBlock { FontSize = 11, Foreground = FgDim, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
             title.Children.Add(_shellAnimColorCount);
             header.Children.Add(title);
@@ -2785,9 +2875,12 @@ namespace DockApp
 
             _shellAnimColorChips = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
             panel.Children.Add(_shellAnimColorChips);
-            panel.Children.Add(new TextBlock { Text = Localization.Text("Hazır paletler"), FontSize = 11.5, Foreground = FgSecondary, Margin = new Thickness(0, 4, 0, 6) });
             panel.Children.Add(BuildShellAnimPalettes());
-            panel.Children.Add(new TextBlock { Text = Localization.Text("Bir rengi seç, sonra aşağıdan yenisini tıkla:"), FontSize = 11.5, Foreground = FgSecondary, Margin = new Thickness(0, 2, 0, 7) });
+            // The full swatch list stays folded until a color chip is clicked, so the card stays calm.
+            var swatchPanel = new StackPanel();
+            _shellAnimSwatchHost = new Border { Child = swatchPanel, Visibility = Visibility.Collapsed };
+            panel.Children.Add(_shellAnimSwatchHost);
+            swatchPanel.Children.Add(new TextBlock { Text = Localization.Text("Bir rengi seç, sonra aşağıdan yenisini tıkla:"), FontSize = 11.5, Foreground = FgSecondary, Margin = new Thickness(0, 2, 0, 7) });
 
             var palette = new WrapPanel();
             Action<string> setColor = key =>
@@ -2821,7 +2914,7 @@ namespace DockApp
                 sw.MouseLeftButtonUp += (s, e) => setColor(key);
                 palette.Children.Add(sw);
             }
-            panel.Children.Add(palette);
+            swatchPanel.Children.Add(palette);
             _shellAnimColorPanel.Child = panel;
             return _shellAnimColorPanel;
         }
@@ -2843,9 +2936,9 @@ namespace DockApp
         internal void ToggleShellAnimGalleryForTest()
         {
             SwitchTab(0);
-            _sectionToggles["ShellAnimGallery"]();
+            ExpandShellAnimGallery(_shellAnimGalleryHost.Visibility != Visibility.Visible);
             UpdateLayout();
-            _shellAnimSectionValue.BringIntoView();
+            _shellAnimHeader.BringIntoView();
             UpdateLayout();
         }
 
@@ -2854,7 +2947,7 @@ namespace DockApp
             SwitchTab(0);
             if (_shellAnimGallery == null || _shellAnimCards.Count != ShellAnimator.Modes.Length + 1)
                 throw new InvalidOperationException("Case animation gallery does not list every mode.");
-            _shellAnimGallery.Visibility = Visibility.Visible;
+            ExpandShellAnimGallery(true);
             UpdateLayout();
             foreach (var pair in _animSamples) pair.Value.Step(2.0);
             ((FrameworkElement)_shellAnimGallery.Children[1]).BringIntoView();
@@ -2885,6 +2978,7 @@ namespace DockApp
             if (_shellAnimColorPanel == null || p == null) return;
             bool on = ShellAnimator.IsOn(p.ShellAnimation);
             _shellAnimColorPanel.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            if (_shellAnimOptionsCard != null) _shellAnimOptionsCard.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
             if (_shellAnimSettings != null)
             {
                 _shellAnimSettings.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
@@ -2917,15 +3011,22 @@ namespace DockApp
                 bool active = i == _shellAnimColorIndex;
                 var chip = new Border
                 {
-                    Width = 34, Height = 34, CornerRadius = new CornerRadius(9),
+                    Width = 30, Height = 30, CornerRadius = new CornerRadius(8),
                     Background = new SolidColorBrush(c),
-                    BorderThickness = new Thickness(active ? 3 : 1), BorderBrush = active ? (Brush)WpfBrushes.White : BdSubtle,
+                    BorderThickness = new Thickness(active ? 2.5 : 1), BorderBrush = active ? (Brush)WpfBrushes.White : BdSubtle, ToolTip = Localization.Text("Değiştirmek için tıkla"),
                     Margin = new Thickness(0, 0, 8, 4), Cursor = Cursors.Hand,
                     Child = new TextBlock { Text = (i + 1).ToString(), FontSize = 11, FontWeight = FontWeights.Bold, Foreground = WpfBrushes.White,
                         HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
                         Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 3, ShadowDepth = 0, Opacity = 0.9 } }
                 };
-                chip.MouseLeftButtonUp += (s, e) => { _shellAnimColorIndex = index; RefreshShellAnimColors(SelectedProfile()); };
+                chip.MouseLeftButtonUp += (s, e) =>
+                {
+                    // Clicking the chosen chip again folds the swatches away.
+                    bool same = _shellAnimColorIndex == index && _shellAnimSwatchHost.Visibility == Visibility.Visible;
+                    _shellAnimColorIndex = index;
+                    _shellAnimSwatchHost.Visibility = same ? Visibility.Collapsed : Visibility.Visible;
+                    RefreshShellAnimColors(SelectedProfile());
+                };
                 _shellAnimColorChips.Children.Add(chip);
             }
         }

@@ -4574,10 +4574,14 @@ namespace DockApp
         {
             if (_shellAnim == null) return;
             _shellAnimPending += dt;
-            if (_shellAnimPending < 1.0 / 30.0) return;
+            // Background motion is drawn at up to 30 steps a second to save work; a mode that chases the pointer
+            // steps every frame, so it moves as smoothly as the pointer does.
+            bool follows = _shellAnim.FollowsPointer;
+            if (!follows && _shellAnimPending < 1.0 / 30.0) return;
             double speed = Math.Max(0.2, Math.Min(3.0, Profile.ShellAnimSpeedPercent / 100.0));
-            if (_shellAnim.FollowsPointer) _shellAnim.SetPointer(ShellPointerAlong());
-            _shellAnim.Step(Math.Min(0.25, _shellAnimPending) * speed);
+            if (follows) _shellAnim.SetPointer(ShellPointerAlong());
+            double step = Math.Min(0.25, _shellAnimPending);
+            _shellAnim.Step(step * speed, step);
             _shellAnimPending = 0.0;
         }
 

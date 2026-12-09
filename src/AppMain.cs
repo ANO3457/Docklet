@@ -370,6 +370,20 @@ namespace DockApp
             return prof.Id;
         }
 
+        /// <summary>Opens one more demo dock for the frame-time bench, with a few system programs on it.</summary>
+        internal DockWindow AddBenchDock(int n)
+        {
+            var wa = SystemParameters.WorkArea;
+            var prof = new DockProfile { Title = "Bench " + n, Left = wa.Left + 60, Top = wa.Top + 80 + n * 110, VisibleSlots = 6, IconSize = 46, TrackLengthPx = 6 * (46 + 14.0) };
+            Config.Docks.Add(prof);
+            CreateWindowFor(prof);
+            var w = GetWindow(prof.Id);
+            string sysDir = Environment.GetFolderPath(Environment.SpecialFolder.System);
+            foreach (var exe in new[] { "notepad.exe", "calc.exe", "mspaint.exe", "cmd.exe", "taskmgr.exe", "charmap.exe" })
+                if (File.Exists(Path.Combine(sysDir, exe))) w.AddPath(Path.Combine(sysDir, exe));
+            return w;
+        }
+
         public void SetDockVisible(string id, bool visible)
         {
             var p = Config.Docks.FirstOrDefault(d => d.Id == id);
@@ -1124,6 +1138,11 @@ namespace DockApp
             // Seven icons show at a time, so every style has to scroll the other seven in.
             first.TrackLengthPx = 7 * (46 + Math.Max(10.0, Math.Min(15.0, 46 * 0.42)));
             var bench = new FpsBench(this, win, first, reportFile, ExitApp);
+            if (Environment.GetCommandLineArgs().Any(a => string.Equals(a, "--case", StringComparison.OrdinalIgnoreCase)))
+            {
+                bench.StartCase();
+                return;
+            }
             bench.Start(EffectPreset.All.Select(ef => ef.Key), new[] { "DockBreathe", "CursorStealthWake", "PrismChase", "CalmFade" });
         }
 

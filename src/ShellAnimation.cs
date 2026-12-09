@@ -64,6 +64,7 @@ namespace DockApp
         private double[] _peaks;
         private double[] _follow;
         private double? _pointer;
+        private double _realDt;
         private readonly bool _reverse;
 
         /// <summary>True for modes that react to the pointer, so the dock keeps feeding it.</summary>
@@ -531,6 +532,13 @@ namespace DockApp
         /// <summary>Moves the picture forward by <paramref name="dt"/> seconds (already scaled by the speed setting).</summary>
         internal void Step(double dt)
         {
+            Step(dt, dt);
+        }
+
+        /// <param name="realDt">Wall-clock seconds, so chasing the pointer feels the same at every speed setting.</param>
+        internal void Step(double dt, double realDt)
+        {
+            _realDt = realDt;
             _t += dt;
             double t = _t;
             switch (_mode)
@@ -679,9 +687,10 @@ namespace DockApp
                     double bar = Math.Max(0.06, 0.14 / Math.Sqrt(_amount));
                     bool live = _pointer.HasValue;
                     double target = live ? _pointer.Value : 0.5 + 0.3 * Math.Sin(t * 0.55);
-                    _follow[0] += (target - _follow[0]) * (1.0 - Math.Exp(-dt * (live ? 7.0 : 2.0)));
+                    double fdt = live ? _realDt : dt;
+                    _follow[0] += (target - _follow[0]) * (1.0 - Math.Exp(-fdt * (live ? 9.0 : 2.0)));
                     for (int i = 1; i < _follow.Length; i++)
-                        _follow[i] += (_follow[i - 1] - _follow[i]) * (1.0 - Math.Exp(-dt * 11.0));
+                        _follow[i] += (_follow[i - 1] - _follow[i]) * (1.0 - Math.Exp(-fdt * 12.0));
                     for (int i = 0; i < _rects.Count; i++)
                     {
                         double center = _follow[i];
