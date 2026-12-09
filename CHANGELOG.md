@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 (2026-12-09)
 
 - Eighteen ready-made looks at the top of the Appearance page: lively neon, aurora, retro and matrix looks, and calm pastels. A Random card at the end rolls a whole new look, colors included, on every click. Save your own look under a name and it joins the list. Picking one changes only the design; shortcuts, position, name and orientation stay.
 - Option lists stay open after a pick and close only when you fold them.
