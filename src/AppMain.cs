@@ -692,6 +692,38 @@ namespace DockApp
                 if (Math.Abs(oa - ob) < 0.01 && ca == cb) throw new InvalidOperationException("Neighbouring icons twinkle in step.");
             }
 
+            // Updates: versions compare right, only real releases with a Windows ZIP count, and installing swaps just
+            // Docklet's own files while anything else in the folder stays.
+            {
+                if (!Updater.IsNewer(Updater.ParseTag("v0.2.10"), Updater.ParseTag("0.2.9"))) throw new InvalidOperationException("Update: 0.2.10 not newer than 0.2.9.");
+                if (Updater.IsNewer(Updater.ParseTag("v0.2.2"), new Version(0, 2, 2, 0))) throw new InvalidOperationException("Update: same version seen as newer.");
+                if (Updater.ParseTag("latest") != null || Updater.ParseTag("") != null) throw new InvalidOperationException("Update: bad tag accepted.");
+                string json = "{\"tag_name\":\"v9.1.0\",\"draft\":false,\"prerelease\":false,\"body\":\"- One\\n- Two\",\"assets\":[{\"name\":\"Docklet-v9.1.0-windows.zip\",\"browser_download_url\":\"https://github.com/ANO3457/Docklet/releases/download/v9.1.0/Docklet-v9.1.0-windows.zip\"}]}";
+                var rel = Updater.ParseRelease(json);
+                if (rel == null || rel.Version != new Version(9, 1, 0, 0) || !rel.ZipUrl.EndsWith(".zip")) throw new InvalidOperationException("Update: release not read.");
+                if (Updater.ParseRelease(json.Replace("\"prerelease\":false", "\"prerelease\":true")) != null) throw new InvalidOperationException("Update: pre-release offered.");
+                if (Updater.ParseRelease(json.Replace("https://github.com", "https://evil.example")) != null) throw new InvalidOperationException("Update: foreign download host accepted.");
+                if (Updater.ParseRelease(json.Replace("-windows.zip\",", "-mac.zip\",")) != null) throw new InvalidOperationException("Update: release without Windows ZIP offered.");
+
+                string root = Path.Combine(Path.GetTempPath(), "Docklet-update-test-" + Guid.NewGuid().ToString("N"));
+                string src = Path.Combine(root, "new"), dst = Path.Combine(root, "app");
+                try
+                {
+                    Directory.CreateDirectory(src);
+                    Directory.CreateDirectory(dst);
+                    foreach (var f in Updater.ProgramFiles) { File.WriteAllText(Path.Combine(src, f), "new " + f); File.WriteAllText(Path.Combine(dst, f), "old " + f); }
+                    File.Delete(Path.Combine(src, "README.md")); // a file a release no longer ships is removed, not kept stale
+                    File.WriteAllText(Path.Combine(dst, "my-notes.txt"), "keep");
+                    Directory.CreateDirectory(Path.Combine(dst, "yedek-1"));
+                    Updater.ReplaceFiles(src, dst);
+                    if (File.ReadAllText(Path.Combine(dst, "Docklet.exe")) != "new Docklet.exe") throw new InvalidOperationException("Update: program not replaced.");
+                    if (File.Exists(Path.Combine(dst, "README.md"))) throw new InvalidOperationException("Update: stale file left behind.");
+                    if (!File.Exists(Path.Combine(dst, "my-notes.txt"))) throw new InvalidOperationException("Update: removed a file that is not Docklet's.");
+                    if (!Directory.Exists(Path.Combine(dst, "yedek-1"))) throw new InvalidOperationException("Update: touched folders outside Docklet's own install folder.");
+                }
+                finally { try { Directory.Delete(root, true); } catch { } }
+            }
+
             // Ready-made looks change only the design and use keys that exist.
             {
                 var keys = new HashSet<string>();
@@ -2041,6 +2073,13 @@ namespace DockApp
             NativeIcons.EnablePerMonitorDpi();
 
             if (args == null) args = new string[0];
+            if (args.Length >= 3 && string.Equals(args[0], "--apply-update", StringComparison.OrdinalIgnoreCase))
+            {
+                int oldPid;
+                int.TryParse(args[2], out oldPid);
+                Updater.Apply(args[1], oldPid);
+                return;
+            }
             int shotIndex = Array.FindIndex(args, a => string.Equals(a, "--screenshots", StringComparison.OrdinalIgnoreCase));
             string shotDir = shotIndex >= 0 && shotIndex + 1 < args.Length ? Path.GetFullPath(args[shotIndex + 1]) : null;
             int benchIndex = Array.FindIndex(args, a => string.Equals(a, "--fpsbench", StringComparison.OrdinalIgnoreCase));
@@ -2101,6 +2140,7 @@ namespace DockApp
                     if (selfTest)
                         testLanguage = args.Contains("--german") ? "de" : args.Contains("--spanish") ? "es" : args.Contains("--english") ? "en" : "tr";
                     mgr.Start(testLanguage);
+                    if (!selfTest) Updater.CheckSoon(mgr);
                     if (selfTest)
                     {
                         var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };

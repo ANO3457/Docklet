@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Automatic updates: when a new release is out, Docklet asks on start with Update or Later. Update downloads it, replaces the old program files and reopens; settings and saved looks stay.
+
 ## 0.2.2 (2026-12-09)
 
 - Much lighter in the background: shelf icon shadows are drawn once instead of on every frame, and an invisible frame glow is switched off. With several glowing docks this halves the CPU work and cuts memory and GPU use, with the same look and smoothness.

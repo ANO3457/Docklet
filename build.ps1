@@ -1,4 +1,4 @@
-﻿[CmdletBinding()]
+[CmdletBinding()]
 param()
 $ErrorActionPreference = 'Stop'
 $framework = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319'
@@ -7,7 +7,7 @@ if (!(Test-Path -LiteralPath $compiler)) { throw '.NET Framework 4.x compiler no
 $source = Join-Path $PSScriptRoot 'src'
 $output = Join-Path $PSScriptRoot 'build'
 New-Item -ItemType Directory -Force -Path $output | Out-Null
-$references = @('System.Drawing', 'System.Windows.Forms', 'System.Web.Extensions', 'System.Xaml', 'Microsoft.CSharp') |
+$references = @('System.Drawing', 'System.Windows.Forms', 'System.Web.Extensions', 'System.Xaml', 'Microsoft.CSharp', 'System.IO.Compression', 'System.IO.Compression.FileSystem') |
     ForEach-Object { "/reference:$_.dll" }
 $references += @('WindowsBase','PresentationCore','PresentationFramework') |
     ForEach-Object { "/reference:$(Join-Path $framework "WPF/$_.dll")" }
