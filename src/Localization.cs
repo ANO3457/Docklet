@@ -117,6 +117,7 @@ namespace DockApp
             { "Parça miktarı", new[] { "Amount of pieces", "Anzahl der Teile", "Cantidad de piezas" } },
             { "Ters yönde akış", new[] { "Run the other way", "Andersherum laufen", "Sentido inverso" } },
             { "Hazır paletler", new[] { "Ready palettes", "Fertige Paletten", "Paletas listas" } },
+            { "Güncelleme mevcut: Docklet {0}", new[] { "Update available: Docklet {0}", "Update verfügbar: Docklet {0}", "Actualización disponible: Docklet {0}" } },
             { "Şeftali lambası", new[] { "Peach lamp", "Pfirsichlampe", "Lámpara de melocotón" } },
             { "Sıcak şeftali tonları, yavaşça yükselip alçalan lav damlaları.", new[] { "Warm peach tones with lava blobs slowly rising and sinking.", "Warme Pfirsichtöne mit langsam steigenden und sinkenden Lavatropfen.", "Tonos cálidos de melocotón con gotas de lava que suben y bajan despacio." } },
             { "Yağmurlu kafe", new[] { "Rainy café", "Regencafé", "Café lluvioso" } },

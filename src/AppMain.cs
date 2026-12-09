@@ -1084,6 +1084,12 @@ namespace DockApp
 
 
             SetDockVisible(first.Id, false);
+            // The update icon in the Studio header shows only while a newer release is waiting.
+            if (_settingsWindow.UpdateBadgeShownForTest) throw new InvalidOperationException("Update icon shown without an update.");
+            Updater.SetAvailableForTest(new Updater.Release { Version = new Version(99, 0, 0, 0), Tag = "v99.0.0", Notes = "", ZipUrl = "https://github.com/x.zip" });
+            if (!_settingsWindow.UpdateBadgeShownForTest) throw new InvalidOperationException("Update icon missing while an update is waiting.");
+            Updater.SetAvailableForTest(null);
+            if (_settingsWindow.UpdateBadgeShownForTest) throw new InvalidOperationException("Update icon stayed after the update went away.");
             if (_settingsWindow.IsStudioPreviewVisibleForTest)
                 throw new InvalidOperationException("A hidden dock still has a visible studio preview.");
             SetDockVisible(first.Id, true);

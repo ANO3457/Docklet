@@ -402,6 +402,28 @@ namespace DockApp
             addDockBtn.Tag = new CornerRadius(12);
             addDockBtn.VerticalAlignment = VerticalAlignment.Center;
             addDockBtn.ToolTip = Localization.Text("Yeni Dock Oluştur");
+            // Shown only while a newer release is waiting; opens the same update window.
+            var updateBtn = new Border
+            {
+                Width = 30, Height = 30, CornerRadius = new CornerRadius(15), Margin = new Thickness(0, 0, 8, 0),
+                VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand,
+                Background = new SolidColorBrush(Color.FromArgb(60, 74, 222, 128)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(74, 222, 128)), BorderThickness = new Thickness(1.2),
+                Child = new TextBlock { Text = "\u2B07", FontSize = 14, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromRgb(134, 239, 172)),
+                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+            };
+            updateBtn.MouseLeftButtonUp += (s, e) => Updater.ShowAvailable();
+            Action syncUpdate = () =>
+            {
+                var r = Updater.Available;
+                updateBtn.Visibility = r != null ? Visibility.Visible : Visibility.Collapsed;
+                if (r != null) updateBtn.ToolTip = string.Format(Localization.Text("Güncelleme mevcut: Docklet {0}"), r.Version.ToString(3));
+            };
+            syncUpdate();
+            Updater.AvailableChanged += syncUpdate;
+            Closed += (s, e) => Updater.AvailableChanged -= syncUpdate;
+            _updateBadge = updateBtn;
+            actions.Children.Add(updateBtn);
             actions.Children.Add(addDockBtn);
 
             var delDockBtn = new Border
@@ -2396,6 +2418,9 @@ namespace DockApp
             new[] { "Sea", "Sakin deniz", "Açık gökyüzünün altında yavaş dalgalar ve alçak bir güneş." },
             new[] { "Leaves", "Yapraklar", "Renkli yapraklar dönerek yavaşça süzülür." },
         };
+
+        private Border _updateBadge;
+        internal bool UpdateBadgeShownForTest { get { return _updateBadge != null && _updateBadge.Visibility == Visibility.Visible; } }
 
         private static string ShellAnimName(string key)
         {

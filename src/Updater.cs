@@ -91,13 +91,33 @@ namespace DockApp
             return wc;
         }
 
-        /// <summary>Checks in the background a little after start; shows the update window on the UI thread.</summary>
+        /// <summary>The newer release found by the last check, or null. The Studio shows an update icon while it is set.</summary>
+        internal static Release Available { get; private set; }
+        /// <summary>Raised on the UI thread when <see cref="Available"/> changes.</summary>
+        internal static event Action AvailableChanged;
+        private static DockManager _manager;
+        private static Window _prompt;
+
+        /// <summary>Opens the update window for the release found, if any (from the Studio's update icon).</summary>
+        internal static void ShowAvailable()
+        {
+            if (Available != null && _manager != null) ShowPrompt(_manager, Available);
+        }
+
+        internal static void SetAvailableForTest(Release r)
+        {
+            Available = r;
+            if (AvailableChanged != null) AvailableChanged();
+        }
+
+        /// <summary>Checks a little after start and then once a day; the window opens once per new version found.</summary>
         internal static void CheckSoon(DockManager manager)
         {
+            _manager = manager;
             var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
             timer.Tick += (s, e) =>
             {
-                timer.Stop();
+                timer.Interval = TimeSpan.FromHours(24);
                 var dispatcher = Application.Current.Dispatcher;
                 ThreadPool.QueueUserWorkItem(_ =>
                 {
@@ -113,7 +133,13 @@ namespace DockApp
                     }
                     catch { return; } // Offline or GitHub unreachable: try again next start.
                     if (r == null || !IsNewer(r.Version, Current)) return;
-                    dispatcher.BeginInvoke(new Action(() => ShowPrompt(manager, r)));
+                    dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        bool fresh = Available == null || Available.Version != r.Version;
+                        Available = r;
+                        if (AvailableChanged != null) AvailableChanged();
+                        if (fresh) ShowPrompt(manager, r);
+                    }));
                 });
             };
             timer.Start();
@@ -135,6 +161,7 @@ namespace DockApp
 
         private static void ShowPrompt(DockManager manager, Release r)
         {
+            if (_prompt != null) { _prompt.Activate(); return; }
             Brush bg = new SolidColorBrush(Color.FromRgb(24, 22, 30)), fg = new SolidColorBrush(Color.FromRgb(244, 244, 246)),
                 dim = new SolidColorBrush(Color.FromRgb(170, 166, 184)), accent = new SolidColorBrush(Color.FromRgb(210, 179, 255));
             var win = new Window
@@ -165,6 +192,8 @@ namespace DockApp
             row.Children.Add(update);
             st.Children.Add(row);
             win.Content = st;
+            _prompt = win;
+            win.Closed += (s, e) => _prompt = null;
             later.Click += (s, e) => win.Close();
             update.Click += (s, e) =>
             {
