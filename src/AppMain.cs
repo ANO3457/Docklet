@@ -593,6 +593,58 @@ namespace DockApp
                 if (Math.Abs(oa - ob) < 0.01 && ca == cb) throw new InvalidOperationException("Neighbouring icons twinkle in step.");
             }
 
+            // Random twinkle colors: no jumps, every color shows up, a glow never repeats the previous one,
+            // and with four or more colors neighbouring icons are never bright in the same color.
+            {
+                var rc = new[] { WpfColor.FromRgb(255, 0, 0), WpfColor.FromRgb(0, 0, 255), WpfColor.FromRgb(0, 255, 0), WpfColor.FromRgb(255, 255, 0) };
+                var picker = new TwinkleColorPicker(12345);
+                const int icons = 6;
+                var prevCol = new WpfColor[icons];
+                var lastBright = new int[icons];
+                var seen = new HashSet<int>[icons];
+                var orderVaries = false;
+                for (int i = 0; i < icons; i++) { lastBright[i] = -1; seen[i] = new HashSet<int>(); }
+                Func<WpfColor, int> which = c => Array.FindIndex(rc, x => x == c);
+                for (int s = 0; s <= 60 * 90; s++)
+                {
+                    var bright = new int[icons];
+                    for (int i = 0; i < icons; i++)
+                    {
+                        long cyc; double bl;
+                        double op = DockWindow.ColorTwinkleGlow(i, s / 60.0, out cyc, out bl);
+                        WpfColor col = picker.ColorFor(i, icons, cyc, bl, rc, 4);
+                        if (s > 0)
+                        {
+                            int d = Math.Abs(col.R - prevCol[i].R) + Math.Abs(col.G - prevCol[i].G) + Math.Abs(col.B - prevCol[i].B);
+                            if (d > 40) throw new InvalidOperationException("Random twinkle jumps in color on icon " + i);
+                        }
+                        prevCol[i] = col;
+                        bright[i] = op > 0.97 ? which(col) : -1;
+                        if (bright[i] >= 0) seen[i].Add(bright[i]);
+                    }
+                    for (int i = 0; i < icons; i++)
+                    {
+                        if (bright[i] < 0) continue;
+                        if (i > 0 && bright[i - 1] == bright[i]) throw new InvalidOperationException("Neighbouring icons glow in the same color.");
+                    }
+                    for (int i = 0; i < icons; i++)
+                    {
+                        // lastBright: >= 0 while glowing; -2 - color after that glow ended; -1 before any glow.
+                        if (bright[i] >= 0 && lastBright[i] <= -2)
+                        {
+                            int before = -2 - lastBright[i];
+                            if (before == bright[i]) throw new InvalidOperationException("A glow repeated the previous color on icon " + i);
+                            if ((before + 1) % 4 != bright[i]) orderVaries = true;
+                        }
+                        if (bright[i] >= 0) lastBright[i] = bright[i];
+                        else if (lastBright[i] >= 0) lastBright[i] = -2 - lastBright[i];
+                    }
+                }
+                for (int i = 0; i < icons; i++)
+                    if (seen[i].Count < 4) throw new InvalidOperationException("Random twinkle never showed every color on icon " + i);
+                if (!orderVaries) throw new InvalidOperationException("Random twinkle still walks the colors in order.");
+            }
+
             foreach (var sh in shapes)
             {
                 first.IconShape = sh;

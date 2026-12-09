@@ -101,6 +101,21 @@ namespace DockApp
         internal static double ColorTwinkleAt(int index, double t, WpfColor[] cols, int count, out WpfColor color)
         {
             if (count <= 0) { color = WpfColor.FromRgb(0, 240, 255); return 1.0; }
+            long cycle; double blend;
+            double op = ColorTwinkleGlow(index, t, out cycle, out blend);
+            int c0 = (int)((cycle + index) % count);
+            if (c0 < 0) c0 += count;
+            int c1 = (c0 + 1) % count;
+            color = count == 1 ? cols[0] : AuraColorMath.MixVibrant(cols[c0], cols[c1], blend);
+            return op;
+        }
+
+        /// <summary>
+        /// The glow rhythm of "Renk Renk Işıltı" for icon <paramref name="index"/>: returns the rim opacity, the
+        /// number of the current glow, and how far the color has moved toward the next glow's color (0..1).
+        /// </summary>
+        internal static double ColorTwinkleGlow(int index, double t, out long cycleNumber, out double blendOut)
+        {
             // About one glow every 3–4 s per icon; neighbours run at slightly different tempos and start apart.
             double rate = 0.27 + 0.035 * (index % 3);
             double cyc = t * rate + index * 0.37;
@@ -109,15 +124,14 @@ namespace DockApp
             // Glow: smooth rise and fall over the cycle, darkest at the cycle edges.
             double glow = 0.5 - 0.5 * Math.Cos(f * Math.PI * 2.0);
             glow = glow * glow * (3.0 - 2.0 * glow);
-            int c0 = (int)(((long)k + index) % count);
-            if (c0 < 0) c0 += count;
-            int c1 = (c0 + 1) % count;
             // Blend into the next color during the dim last fifth of the cycle (and hold it as the next glow starts).
             double blend = f < 0.8 ? 0.0 : (f - 0.8) / 0.2;
-            blend = blend * blend * (3.0 - 2.0 * blend);
-            color = count == 1 ? cols[0] : AuraColorMath.MixVibrant(cols[c0], cols[c1], blend);
+            blendOut = blend * blend * (3.0 - 2.0 * blend);
+            cycleNumber = (long)k;
             return 0.16 + 0.84 * glow;
         }
+
+        private readonly TwinkleColorPicker _twinklePicker = new TwinkleColorPicker();
         private double _ghostShellBlend = 0.16;
         private double _indicatorPreviewTimer = 0.0;
         private long _lastTick = 0;
@@ -5564,7 +5578,9 @@ namespace DockApp
                     else if (sv.RimSolid != null)
                     {
                         WpfColor twCol;
-                        sv.RimHost.Opacity = ColorTwinkleAt(i, _colorTwinkleClock, _rimTwinkleColors, _rimTwinkleCount, out twCol);
+                        long twCycle; double twBlend;
+                        sv.RimHost.Opacity = ColorTwinkleGlow(i, _colorTwinkleClock, out twCycle, out twBlend);
+                        twCol = _twinklePicker.ColorFor(i, _slotVisuals.Count, twCycle, twBlend, _rimTwinkleColors, _rimTwinkleCount);
                         if (sv.RimSolid.Color != twCol) sv.RimSolid.Color = twCol;
                     }
                     else if (string.Equals(curRimKey, "Twinkle", StringComparison.OrdinalIgnoreCase))
