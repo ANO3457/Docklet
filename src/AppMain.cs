@@ -508,6 +508,29 @@ namespace DockApp
                     if (!win.ShellAnimationShownForTest() || t0 < 0 || t1 <= t0)
                         throw new InvalidOperationException("Case animation does not run: " + anim + (vert ? " vertical" : " horizontal"));
                 }
+            // Every mode also draws with few or many pieces, reversed, at any brightness, and with one or seven colors.
+            {
+                var one = new List<WpfColor> { WpfColor.FromRgb(255, 80, 0) };
+                var seven = new List<WpfColor>();
+                for (int i = 0; i < 7; i++) seven.Add(AuraColorMath.FromHsv(i * 51.0, 1.0, 1.0));
+                foreach (string anim in ShellAnimator.Modes)
+                    foreach (bool vert in new[] { false, true })
+                        foreach (double amount in new[] { 0.3, 2.0 })
+                        {
+                            var a = new ShellAnimator(anim, amount > 1 ? seven : one, vert, vert ? 64 : 520, vert ? 520 : 64, 0.0,
+                                new ShellAnimOptions { Intensity = amount > 1 ? 1.0 : 0.25, Amount = amount, Reverse = amount > 1 });
+                            for (int s = 0; s < 40; s++) a.Step(0.1);
+                            var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap(vert ? 64 : 520, vert ? 520 : 64, 96, 96, PixelFormats.Pbgra32);
+                            var dv = new DrawingVisual();
+                            using (var dc = dv.RenderOpen()) dc.DrawRectangle(a.Brush, null, new Rect(0, 0, bmp.PixelWidth, bmp.PixelHeight));
+                            bmp.Render(dv);
+                            var px = new byte[bmp.PixelWidth * bmp.PixelHeight * 4];
+                            bmp.CopyPixels(px, bmp.PixelWidth * 4, 0);
+                            int lit = 0;
+                            for (int i = 0; i < px.Length; i += 4) if (px[i] + px[i + 1] + px[i + 2] > 60) lit++;
+                            if (lit == 0) throw new InvalidOperationException("Case animation draws nothing: " + anim + " amount " + amount + (vert ? " vertical" : ""));
+                        }
+            }
             foreach (var fs in FrameStylePreset.All)
             {
                 first.FrameStyle = fs.Key;
@@ -1332,6 +1355,16 @@ namespace DockApp
             NotifySettingsRefresh();
             _settingsWindow.ShowShellAnimColorsForTest();
             SaveVisual(_settingsWindow, Path.Combine(outDir, "studio-case-colors.png"));
+            first.ShellAnimColors = new List<string> { "#F72585", "#7209B7", "#3A0CA3", "#4CC9F0" };
+            NotifySettingsRefresh();
+            _settingsWindow.ShowShellAnimGalleryForTest();
+            SaveVisual(_settingsWindow, Path.Combine(outDir, "studio-case-gallery.png"));
+            using (var fs = File.Create(Path.Combine(outDir, "studio-case-gallery-all.png")))
+            {
+                var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(_settingsWindow.GalleryImageForTest));
+                enc.Save(fs);
+            }
             first.ShellAnimation = "Off";
             // Opt-in only: this captures real windows from the screen, which may show personal content.
             if (Environment.GetCommandLineArgs().Any(a => string.Equals(a, "--with-live-preview", StringComparison.OrdinalIgnoreCase)))

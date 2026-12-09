@@ -6,6 +6,10 @@
 - Case animations are now a quiet background by default: colors are muted and the lane under the icons is shaded. A new strength setting (very soft, soft, medium, vivid) brings back the bright look.
 - Three new case animations in your own colors: fireflies, color waves and a light sweep.
 - Case animations have their own colors, picked right under the animation on the Appearance page. Existing docks start from their case light colors.
+- Eight more case animations that look clearly different: scanner, comet, equalizer, flames, bubbles, ripples, neon stripes and mosaic.
+- Case animations are picked from a gallery of large moving previews in your own colors. Speed, brightness and the amount of pieces are sliders now, and the animation can run the other way.
+- Eleven ready-made color palettes for case animations, such as sunset, ocean, synthwave and rainbow.
+- Color Twinkle picks each glow's color at random instead of walking the colors in order, and neighbouring icons avoid fading into the same color.
 
 ## 0.1.0 (unreleased)
 

@@ -1226,7 +1226,8 @@ namespace DockApp
             if (ShellAnimator.IsOn(Profile.ShellAnimation))
             {
                 var cols = Profile.EnsureShellAnimColors().Select(k => NeonPreset.Get(k).Primary).ToList();
-                _shellAnim = new ShellAnimator(Profile.ShellAnimation, cols, Profile.IsVertical, w, h, _shellAnim != null ? _shellAnim.Time : 0.0, Profile.ShellAnimIntensity / 100.0);
+                _shellAnim = new ShellAnimator(Profile.ShellAnimation, cols, Profile.IsVertical, w, h, _shellAnim != null ? _shellAnim.Time : 0.0,
+                    new ShellAnimOptions { Intensity = Profile.ShellAnimIntensity / 100.0, Amount = (Profile.ShellAnimAmount <= 0 ? 100 : Profile.ShellAnimAmount) / 100.0, Reverse = Profile.ShellAnimReverse });
                 fillOverride = _shellAnim.Brush;
                 WakeRenderLoop();
             }
@@ -4574,7 +4575,7 @@ namespace DockApp
             if (_shellAnim == null) return;
             _shellAnimPending += dt;
             if (_shellAnimPending < 1.0 / 30.0) return;
-            double speed = Math.Max(0.25, Math.Min(3.0, Profile.ShellAnimSpeedPercent / 100.0));
+            double speed = Math.Max(0.2, Math.Min(3.0, Profile.ShellAnimSpeedPercent / 100.0));
             _shellAnim.Step(Math.Min(0.25, _shellAnimPending) * speed);
             _shellAnimPending = 0.0;
         }

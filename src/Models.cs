@@ -45,9 +45,11 @@ namespace DockApp
         public string GradientEnd { get; set; }
         public string ShellFillColor { get; set; }
         public string ShellAnimation { get; set; }      // "Off" or a ShellAnimator.Modes key; colors come from AuraColors.
-        public int ShellAnimSpeedPercent { get; set; }  // 50 slow, 100 normal, 180 fast.
+        public int ShellAnimSpeedPercent { get; set; }  // 20 .. 300; 100 is normal.
         public List<string> ShellAnimColors { get; set; } // 1 to 7 colors of the case animation; empty means "use the case light colors".
         public int ShellAnimIntensity { get; set; }     // 25 very soft .. 100 vivid; how strongly the case animation shows behind the icons.
+        public int ShellAnimAmount { get; set; }        // 30 .. 200; how many pieces (drops, stars, bars…) the case animation draws.
+        public bool ShellAnimReverse { get; set; }      // Runs the case animation the other way along the dock.
         public string FrameCustomColor { get; set; } // "Auto" or any NeonPreset key or "#RRGGBB"
         public string IconShape { get; set; }        // "Auto", "Sharp", "Squircle", "Circle"
         public string CardBackdropMode { get; set; } // "Auto", "TintedGlass", "DarkSolid", "Transparent"
@@ -97,6 +99,7 @@ namespace DockApp
             ShellAnimation = "Off";
             ShellAnimSpeedPercent = 100;
             ShellAnimIntensity = 40;
+            ShellAnimAmount = 100;
             GradientStart = "#544568";
             GradientEnd = "#204B66";
             FrameCustomColor = "Auto";

@@ -33,7 +33,7 @@ Make separate docks for games, browsers and work apps, then style each one in a 
 - **As many docks as you want.** Each dock can be horizontal or vertical, with its own position, theme and shortcuts. Line docks up with one click from the right-click menu.
 - **Icon effects.** Magnify, bounce, spotlight, fish-eye, a 3D wheel and more. Scrolling glides on a spring, so it stays smooth on 60, 120 and 144 Hz screens and with touchpads.
 - **Lighting.** The frame and icon borders can run RGB waves, a slow calm fade, a single steady color, or light up where the pointer is. You pick up to seven colors.
-- **Case animations.** Northern lights, RGB flow, plasma, rain, breathing, stars, fireflies, color waves and a light sweep, all in colors you pick. Speed and strength settings keep them a quiet background behind the icons.
+- **Case animations.** Seventeen moving backgrounds, from northern lights and plasma to a scanner, comets, an equalizer, flames, bubbles, ripples and a mosaic. Pick your own colors or a ready palette, and set speed, brightness, how many pieces and which way they run. They stay a quiet background behind the icons.
 - **More than twenty themes.** Glass, neon, matte and retro looks. One theme follows the Windows light or dark mode and accent color. You can save a look to a file and share it.
 - **Add anything.** Drag files, folders or shortcuts onto a dock. Recycle Bin, This PC, Documents, Downloads, Settings and other Windows places are one click away. Drag an icon off an unlocked dock to remove it.
 - **Handy right-click menu.** Open a program's recent files, browse a folder's contents, or empty the Recycle Bin.

@@ -7,15 +7,34 @@ using WpfPoint = System.Windows.Point;
 
 namespace DockApp
 {
+    /// <summary>How a case animation is drawn, apart from its mode and colors.</summary>
+    internal struct ShellAnimOptions
+    {
+        /// <summary>0.25 very soft .. 1.0 vivid.</summary>
+        public double Intensity;
+        /// <summary>How many pieces (drops, stars, bars, bubbles…): 0.3 few .. 2.0 many.</summary>
+        public double Amount;
+        /// <summary>Runs the other way along the dock.</summary>
+        public bool Reverse;
+        /// <summary>Leaves out the dark band under the icons (for previews without icons).</summary>
+        public bool NoIconLane;
+
+        public static ShellAnimOptions Default { get { return new ShellAnimOptions { Intensity = 1.0, Amount = 1.0 }; } }
+    }
+
     /// <summary>
     /// Moving case background ("Kasa animasyonu"). One mutable DrawingBrush is built per case size and
-    /// its pieces are moved in place each step, so a frame costs a few property writes and no new objects.
-    /// Motion runs along the dock's long side, so it fits horizontal and vertical docks alike.
+    /// its pieces are moved in place each step, so a frame costs a few property writes and few new objects.
+    /// "Along" is the dock's long side, "across" its short side, so every mode fits horizontal and vertical docks.
     /// </summary>
     internal sealed class ShellAnimator
     {
         /// <summary>Animation keys in menu order. "Off" is not listed.</summary>
-        internal static readonly string[] Modes = { "Aurora", "RgbFlow", "Plasma", "Rain", "Breathe", "Stars", "Fireflies", "Waves", "Sweep" };
+        internal static readonly string[] Modes =
+        {
+            "Aurora", "Plasma", "Waves", "RgbFlow", "Marquee", "Breathe", "Sweep", "Visor", "Comet",
+            "Equalizer", "Fire", "Rain", "Bubbles", "Ripple", "Fireflies", "Stars", "Mosaic"
+        };
 
         internal static bool IsOn(string mode)
         {
@@ -25,39 +44,41 @@ namespace DockApp
         }
 
         internal readonly DrawingBrush Brush;
+        internal readonly double Intensity;
         private readonly string _mode;
         private readonly WpfColor[] _cols;
         private readonly bool _vertical;
-        private readonly double _w, _h;
+        private readonly double _w, _h, _amount;
         private readonly DrawingGroup _group = new DrawingGroup();
         private double _t;
 
         // Pieces moved each step; which ones are used depends on the mode.
-        private readonly List<StreamGeometry> _ribbons = new List<StreamGeometry>();
-        private readonly List<GeometryDrawing> _ribbonDrawings = new List<GeometryDrawing>();
-        private readonly List<EllipseGeometry> _blobs = new List<EllipseGeometry>();
-        private readonly List<RectangleGeometry> _streaks = new List<RectangleGeometry>();
-        private readonly List<double[]> _streakInfo = new List<double[]>(); // x, speed, length, phase
-        private readonly List<GeometryDrawing> _stars = new List<GeometryDrawing>();
-        private readonly List<double[]> _starInfo = new List<double[]>();   // phase, rate
+        private readonly List<StreamGeometry> _paths = new List<StreamGeometry>();
+        private readonly List<GeometryDrawing> _drawings = new List<GeometryDrawing>();
+        private readonly List<EllipseGeometry> _ellipses = new List<EllipseGeometry>();
+        private readonly List<RectangleGeometry> _rects = new List<RectangleGeometry>();
+        private readonly List<double[]> _info = new List<double[]>();
+        private readonly List<SolidColorBrush> _solids = new List<SolidColorBrush>();
+        private readonly List<Pen> _pens = new List<Pen>();
         private LinearGradientBrush _flow;
-        private readonly List<SolidColorBrush> _starBrushes = new List<SolidColorBrush>();
-        private readonly List<EllipseGeometry> _flies = new List<EllipseGeometry>();
-        private readonly List<GeometryDrawing> _flyDrawings = new List<GeometryDrawing>();
-        private readonly List<double[]> _flyInfo = new List<double[]>();    // u, v, speed, bob phase, bob rate, pulse rate
-        private readonly List<StreamGeometry> _waves = new List<StreamGeometry>();
-        private GeometryDrawing _sweepDrawing;
+        private double[] _peaks;
 
         internal ShellAnimator(string mode, IList<WpfColor> colors, bool vertical, double w, double h, double startTime)
-            : this(mode, colors, vertical, w, h, startTime, 1.0)
+            : this(mode, colors, vertical, w, h, startTime, ShellAnimOptions.Default)
         {
         }
 
-        /// <param name="intensity">0.25 very soft .. 1.0 vivid. Lower values mute and darken the colors and
-        /// shade the lane under the icons, so the animation stays a background.</param>
         internal ShellAnimator(string mode, IList<WpfColor> colors, bool vertical, double w, double h, double startTime, double intensity)
+            : this(mode, colors, vertical, w, h, startTime, new ShellAnimOptions { Intensity = intensity, Amount = 1.0 })
         {
-            Intensity = Math.Max(0.25, Math.Min(1.0, intensity));
+        }
+
+        /// <param name="options">Lower intensity mutes and darkens the colors and shades the lane under the icons,
+        /// so the animation stays a background.</param>
+        internal ShellAnimator(string mode, IList<WpfColor> colors, bool vertical, double w, double h, double startTime, ShellAnimOptions options)
+        {
+            Intensity = Math.Max(0.25, Math.Min(1.0, options.Intensity <= 0 ? 1.0 : options.Intensity));
+            _amount = Math.Max(0.3, Math.Min(2.0, options.Amount <= 0 ? 1.0 : options.Amount));
             _mode = mode;
             _vertical = vertical;
             _w = Math.Max(8.0, w);
@@ -72,18 +93,19 @@ namespace DockApp
 
             _group.ClipGeometry = new RectangleGeometry(new Rect(0, 0, _w, _h));
             Build();
-            AddIconLaneShade();
+            if (!options.NoIconLane) AddIconLaneShade();
             Brush = new DrawingBrush(_group)
             {
                 Stretch = Stretch.Fill,
                 ViewboxUnits = BrushMappingMode.Absolute,
                 Viewbox = new Rect(0, 0, _w, _h)
             };
+            if (options.Reverse)
+                Brush.RelativeTransform = _vertical ? new ScaleTransform(1, -1, 0.5, 0.5) : new ScaleTransform(-1, 1, 0.5, 0.5);
             Step(0.0);
         }
 
         internal double Time { get { return _t; } }
-        internal readonly double Intensity;
 
         /// <summary>Mutes a color toward its own gray and darkens it as the intensity goes down.</summary>
         internal static WpfColor Soften(WpfColor c, double intensity)
@@ -105,7 +127,7 @@ namespace DockApp
             double soft = 1.0 - Intensity;
             byte all = (byte)(soft * 120);
             byte lane = (byte)(40 + soft * 90);
-            var veil = new LinearGradientBrush { StartPoint = _vertical ? new WpfPoint(0, 0.5) : new WpfPoint(0.5, 0), EndPoint = _vertical ? new WpfPoint(1, 0.5) : new WpfPoint(0.5, 1) };
+            var veil = Across();
             WpfColor night = WpfColor.FromRgb(8, 10, 16);
             veil.GradientStops.Add(new GradientStop(A(night, all), 0));
             veil.GradientStops.Add(new GradientStop(A(night, (byte)Math.Min(255, all + lane)), 0.5));
@@ -121,6 +143,17 @@ namespace DockApp
         private WpfPoint P(double u, double v)
         {
             return _vertical ? new WpfPoint(v * _w, u * _h) : new WpfPoint(u * _w, v * _h);
+        }
+
+        /// <summary>Rectangle from along/across ranges in 0..1.</summary>
+        private Rect R(double u0, double u1, double v0, double v1)
+        {
+            return new Rect(P(Math.Min(u0, u1), Math.Min(v0, v1)), P(Math.Max(u0, u1), Math.Max(v0, v1)));
+        }
+
+        private int Count(double baseCount, int min, int max)
+        {
+            return (int)Math.Max(min, Math.Min(max, Math.Round(baseCount * _amount)));
         }
 
         private WpfColor Pal(double t)
@@ -140,10 +173,37 @@ namespace DockApp
         }
 
         private static WpfColor A(WpfColor c, byte a) { return WpfColor.FromArgb(a, c.R, c.G, c.B); }
+        private static WpfColor A(WpfColor c, double a) { return WpfColor.FromArgb((byte)Math.Max(0, Math.Min(255, a)), c.R, c.G, c.B); }
 
         private static WpfColor Dim(WpfColor c, double k)
         {
             return WpfColor.FromRgb((byte)Math.Min(255, c.R * k), (byte)Math.Min(255, c.G * k), (byte)Math.Min(255, c.B * k));
+        }
+
+        private static WpfColor Lighter(WpfColor c, double k) { return AuraColorMath.MixVibrant(c, Colors.White, k); }
+
+        /// <summary>Small stable pseudo-random number in 0..1 for piece <paramref name="i"/> and round <paramref name="k"/>.</summary>
+        private static double Hash(int i, long k, int salt)
+        {
+            unchecked
+            {
+                long x = i * 73856093L ^ k * 19349663L ^ salt * 83492791L;
+                x = (x ^ (x >> 13)) * 1274126177L;
+                x ^= x >> 16;
+                return (x & 0xFFFFFF) / (double)0xFFFFFF;
+            }
+        }
+
+        /// <summary>A gradient brush that runs across the short side of the case.</summary>
+        private LinearGradientBrush Across()
+        {
+            return new LinearGradientBrush { StartPoint = _vertical ? new WpfPoint(0, 0.5) : new WpfPoint(0.5, 0), EndPoint = _vertical ? new WpfPoint(1, 0.5) : new WpfPoint(0.5, 1) };
+        }
+
+        /// <summary>A gradient brush that runs along the long side of the case.</summary>
+        private LinearGradientBrush Along()
+        {
+            return new LinearGradientBrush { StartPoint = _vertical ? new WpfPoint(0.5, 0) : new WpfPoint(0, 0.5), EndPoint = _vertical ? new WpfPoint(0.5, 1) : new WpfPoint(1, 0.5) };
         }
 
         private void AddBase(byte alpha)
@@ -155,6 +215,22 @@ namespace DockApp
             _group.Children.Add(new GeometryDrawing(g, null, new RectangleGeometry(new Rect(0, 0, _w, _h))));
         }
 
+        private GeometryDrawing Add(Brush fill, Pen pen, Geometry geo)
+        {
+            var d = new GeometryDrawing(fill, pen, geo);
+            _group.Children.Add(d);
+            return d;
+        }
+
+        private static RadialGradientBrush Glow(WpfColor core, WpfColor mid, byte coreA, byte midA)
+        {
+            var rg = new RadialGradientBrush();
+            rg.GradientStops.Add(new GradientStop(A(core, coreA), 0));
+            rg.GradientStops.Add(new GradientStop(A(mid, midA), 0.4));
+            rg.GradientStops.Add(new GradientStop(A(mid, (byte)0), 1));
+            return rg;
+        }
+
         private void Build()
         {
             var rnd = new Random(7);
@@ -162,147 +238,255 @@ namespace DockApp
             {
                 case "Aurora":
                     AddBase(235);
-                    for (int i = 0; i < 3; i++)
+                    for (int i = 0, n = Count(3, 2, 5); i < n; i++)
                     {
                         var geo = new StreamGeometry();
-                        WpfColor c = Pal(i / 2.0);
-                        var brush = MakeAcross(c, 150);
-                        var d = new GeometryDrawing(brush, null, geo);
-                        _ribbons.Add(geo);
-                        _ribbonDrawings.Add(d);
-                        _group.Children.Add(d);
+                        var brush = Across();
+                        WpfColor c = Pal(i / Math.Max(1.0, n - 1.0));
+                        brush.GradientStops.Add(new GradientStop(A(c, (byte)0), 0));
+                        brush.GradientStops.Add(new GradientStop(A(c, (byte)150), 0.5));
+                        brush.GradientStops.Add(new GradientStop(A(c, (byte)0), 1));
+                        _paths.Add(geo);
+                        _drawings.Add(Add(brush, null, geo));
                     }
                     break;
                 case "RgbFlow":
                     _flow = new LinearGradientBrush { MappingMode = BrushMappingMode.Absolute, SpreadMethod = GradientSpreadMethod.Repeat };
                     for (int i = 0; i <= _cols.Length; i++)
                         _flow.GradientStops.Add(new GradientStop(Dim(_cols[i % _cols.Length], 0.78), i / (double)_cols.Length));
-                    _group.Children.Add(new GeometryDrawing(_flow, null, new RectangleGeometry(new Rect(0, 0, _w, _h))));
-                    // A soft dark veil across the middle keeps icons readable over bright colors.
-                    var veil = new LinearGradientBrush { StartPoint = _vertical ? new WpfPoint(0, 0.5) : new WpfPoint(0.5, 0), EndPoint = _vertical ? new WpfPoint(1, 0.5) : new WpfPoint(0.5, 1) };
-                    veil.GradientStops.Add(new GradientStop(WpfColor.FromArgb(20, 0, 0, 0), 0));
-                    veil.GradientStops.Add(new GradientStop(WpfColor.FromArgb(90, 0, 0, 0), 0.5));
-                    veil.GradientStops.Add(new GradientStop(WpfColor.FromArgb(20, 0, 0, 0), 1));
-                    _group.Children.Add(new GeometryDrawing(veil, null, new RectangleGeometry(new Rect(0, 0, _w, _h))));
+                    Add(_flow, null, new RectangleGeometry(new Rect(0, 0, _w, _h)));
                     break;
                 case "Plasma":
                     AddBase(235);
-                    for (int i = 0; i < 4; i++)
+                    for (int i = 0, n = Count(4, 2, 8); i < n; i++)
                     {
-                        var rg = new RadialGradientBrush();
-                        WpfColor c = Cyc(i / 4.0);
-                        rg.GradientStops.Add(new GradientStop(A(c, 175), 0));
-                        rg.GradientStops.Add(new GradientStop(A(c, 60), 0.55));
-                        rg.GradientStops.Add(new GradientStop(A(c, 0), 1));
-                        double r = Math.Max(Short * 0.95, Long * 0.24);
+                        WpfColor c = Cyc(i / (double)n);
+                        double r = Math.Max(Short * 0.95, Long * 0.24 / Math.Sqrt(_amount));
                         var e = new EllipseGeometry(new WpfPoint(0, 0), r, r);
-                        _blobs.Add(e);
-                        _group.Children.Add(new GeometryDrawing(rg, null, e));
+                        _ellipses.Add(e);
+                        Add(Glow(c, c, 175, 60), null, e);
                     }
                     break;
                 case "Rain":
                     AddBase(240);
-                    int n = (int)Math.Max(10, Math.Min(34, (_w * _h) / 900.0));
-                    for (int i = 0; i < n; i++)
+                    for (int i = 0, n = Count(Math.Max(10, Math.Min(34, (_w * _h) / 900.0)), 4, 70); i < n; i++)
                     {
-                        double len = Math.Min(_h * 0.55, 14 + rnd.NextDouble() * 30);
-                        double x = (i + 0.2 + rnd.NextDouble() * 0.6) / n * _w;
+                        double len = Math.Min(Short * 0.55, 14 + rnd.NextDouble() * 30);
+                        double u = (i + 0.2 + rnd.NextDouble() * 0.6) / n;
                         double speed = 55 + rnd.NextDouble() * 85;
                         WpfColor c = Cyc(rnd.NextDouble());
-                        var lg = new LinearGradientBrush { StartPoint = new WpfPoint(0.5, 0), EndPoint = new WpfPoint(0.5, 1) };
-                        lg.GradientStops.Add(new GradientStop(A(c, 0), 0));
-                        lg.GradientStops.Add(new GradientStop(A(c, 150), 0.75));
-                        lg.GradientStops.Add(new GradientStop(A(AuraColorMath.MixVibrant(c, Colors.White, 0.45), 240), 1));
-                        var rect = new RectangleGeometry(new Rect(x, 0, 1.8, len), 0.9, 0.9);
-                        _streaks.Add(rect);
-                        _streakInfo.Add(new[] { x, speed, len, rnd.NextDouble() * (_h + len) });
-                        _group.Children.Add(new GeometryDrawing(lg, null, rect));
+                        var lg = Across();
+                        lg.GradientStops.Add(new GradientStop(A(c, (byte)0), 0));
+                        lg.GradientStops.Add(new GradientStop(A(c, (byte)150), 0.75));
+                        lg.GradientStops.Add(new GradientStop(A(Lighter(c, 0.45), (byte)240), 1));
+                        var rect = new RectangleGeometry(new Rect(), 0.9, 0.9);
+                        _rects.Add(rect);
+                        _info.Add(new[] { u, speed, len, rnd.NextDouble() * (Short + len) });
+                        Add(lg, null, rect);
                     }
                     break;
                 case "Breathe":
                     _flow = new LinearGradientBrush { StartPoint = P(0, 0.5), EndPoint = P(1, 0.5), MappingMode = BrushMappingMode.Absolute };
                     for (int i = 0; i < 5; i++) _flow.GradientStops.Add(new GradientStop(_cols[0], i / 4.0));
-                    _group.Children.Add(new GeometryDrawing(_flow, null, new RectangleGeometry(new Rect(0, 0, _w, _h))));
+                    Add(_flow, null, new RectangleGeometry(new Rect(0, 0, _w, _h)));
                     break;
                 case "Stars":
+                {
                     AddBase(245);
                     var neb = new RadialGradientBrush();
-                    neb.GradientStops.Add(new GradientStop(A(_cols[0], 70), 0));
-                    neb.GradientStops.Add(new GradientStop(A(_cols[_cols.Length - 1], 30), 0.6));
-                    neb.GradientStops.Add(new GradientStop(A(_cols[0], 0), 1));
-                    _group.Children.Add(new GeometryDrawing(neb, null, new RectangleGeometry(new Rect(0, 0, _w, _h))));
-                    int stars = (int)Math.Max(14, Math.Min(60, (_w * _h) / 520.0));
-                    for (int i = 0; i < stars; i++)
+                    neb.GradientStops.Add(new GradientStop(A(_cols[0], (byte)70), 0));
+                    neb.GradientStops.Add(new GradientStop(A(_cols[_cols.Length - 1], (byte)30), 0.6));
+                    neb.GradientStops.Add(new GradientStop(A(_cols[0], (byte)0), 1));
+                    Add(neb, null, new RectangleGeometry(new Rect(0, 0, _w, _h)));
+                    for (int i = 0, n = Count(Math.Max(14, Math.Min(60, (_w * _h) / 520.0)), 6, 120); i < n; i++)
                     {
                         double r = 0.6 + rnd.NextDouble() * 1.1;
                         var pt = new WpfPoint(rnd.NextDouble() * _w, rnd.NextDouble() * _h);
                         var sb = new SolidColorBrush(AuraColorMath.MixVibrant(Colors.White, Cyc(rnd.NextDouble()), 0.35));
-                        var d = new GeometryDrawing(sb, null, new EllipseGeometry(pt, r, r));
-                        _starBrushes.Add(sb);
-                        _starInfo.Add(new[] { rnd.NextDouble() * Math.PI * 2, 0.6 + rnd.NextDouble() * 1.8 });
-                        _stars.Add(d);
-                        _group.Children.Add(d);
+                        _solids.Add(sb);
+                        _info.Add(new[] { rnd.NextDouble() * Math.PI * 2, 0.6 + rnd.NextDouble() * 1.8 });
+                        Add(sb, null, new EllipseGeometry(pt, r, r));
                     }
                     break;
+                }
                 case "Fireflies":
                     AddBase(245);
-                    int flies = (int)Math.Max(8, Math.Min(26, Long / 22.0));
-                    for (int i = 0; i < flies; i++)
+                    for (int i = 0, n = Count(Math.Max(8, Math.Min(26, Long / 22.0)), 4, 52); i < n; i++)
                     {
-                        WpfColor c = Cyc(i / (double)flies + rnd.NextDouble() * 0.2);
-                        var rg = new RadialGradientBrush();
-                        rg.GradientStops.Add(new GradientStop(A(AuraColorMath.MixVibrant(c, Colors.White, 0.35), 230), 0));
-                        rg.GradientStops.Add(new GradientStop(A(c, 110), 0.35));
-                        rg.GradientStops.Add(new GradientStop(A(c, 0), 1));
+                        WpfColor c = Cyc(i / (double)n + rnd.NextDouble() * 0.2);
                         double r = Math.Max(3.0, Short * (0.07 + rnd.NextDouble() * 0.07));
                         var e = new EllipseGeometry(new WpfPoint(0, 0), r, r);
-                        var d = new GeometryDrawing(rg, null, e);
-                        _flies.Add(e);
-                        _flyDrawings.Add(d);
-                        _flyInfo.Add(new[] { rnd.NextDouble(), 0.15 + rnd.NextDouble() * 0.7, (6 + rnd.NextDouble() * 14) * (rnd.Next(2) == 0 ? 1 : -1),
+                        _ellipses.Add(e);
+                        _drawings.Add(Add(Glow(Lighter(c, 0.35), c, 230, 110), null, e));
+                        _info.Add(new[] { rnd.NextDouble(), 0.15 + rnd.NextDouble() * 0.7, (6 + rnd.NextDouble() * 14) * (rnd.Next(2) == 0 ? 1 : -1),
                             rnd.NextDouble() * Math.PI * 2, 0.4 + rnd.NextDouble() * 0.8, 0.5 + rnd.NextDouble() * 1.2 });
-                        _group.Children.Add(d);
                     }
                     break;
                 case "Waves":
                     AddBase(240);
-                    for (int i = 0; i < 3; i++)
+                    for (int i = 0, n = Count(3, 2, 5); i < n; i++)
                     {
                         var geo = new StreamGeometry();
-                        WpfColor c = Pal(i / 2.0);
-                        var lg = new LinearGradientBrush { StartPoint = _vertical ? new WpfPoint(1, 0.5) : new WpfPoint(0.5, 0), EndPoint = _vertical ? new WpfPoint(0, 0.5) : new WpfPoint(0.5, 1) };
-                        lg.GradientStops.Add(new GradientStop(A(c, (byte)(70 + 25 * i)), 0));
-                        lg.GradientStops.Add(new GradientStop(A(Dim(c, 0.55), (byte)(120 + 30 * i)), 1));
-                        _waves.Add(geo);
-                        _group.Children.Add(new GeometryDrawing(lg, null, geo));
+                        WpfColor c = Pal(i / Math.Max(1.0, n - 1.0));
+                        var lg = Across();
+                        lg.GradientStops.Add(new GradientStop(A(c, (byte)(70 + 25 * Math.Min(i, 4))), 0));
+                        lg.GradientStops.Add(new GradientStop(A(Dim(c, 0.55), (byte)(120 + 25 * Math.Min(i, 4))), 1));
+                        _paths.Add(geo);
+                        _info.Add(new[] { 0.40 + 0.5 * i / Math.Max(1.0, n) });
+                        Add(lg, null, geo);
                     }
                     break;
                 case "Sweep":
+                {
                     _flow = new LinearGradientBrush { StartPoint = P(0, 0.5), EndPoint = P(1, 0.5), MappingMode = BrushMappingMode.Absolute };
                     for (int i = 0; i < _cols.Length; i++)
-                        _flow.GradientStops.Add(new GradientStop(Dim(_cols[i], 0.42), _cols.Length == 1 ? 0 : i / (double)(_cols.Length - 1)));
-                    _group.Children.Add(new GeometryDrawing(_flow, null, new RectangleGeometry(new Rect(0, 0, _w, _h))));
+                        _flow.GradientStops.Add(new GradientStop(Dim(_cols[i], 0.42), i / (double)(_cols.Length - 1)));
+                    Add(_flow, null, new RectangleGeometry(new Rect(0, 0, _w, _h)));
                     var shine = new LinearGradientBrush { MappingMode = BrushMappingMode.Absolute };
                     shine.GradientStops.Add(new GradientStop(WpfColor.FromArgb(0, 255, 255, 255), 0));
                     shine.GradientStops.Add(new GradientStop(WpfColor.FromArgb(70, 255, 255, 255), 0.5));
                     shine.GradientStops.Add(new GradientStop(WpfColor.FromArgb(0, 255, 255, 255), 1));
-                    _sweepDrawing = new GeometryDrawing(shine, null, new RectangleGeometry(new Rect(0, 0, _w, _h)));
-                    _group.Children.Add(_sweepDrawing);
+                    _drawings.Add(Add(shine, null, new RectangleGeometry(new Rect(0, 0, _w, _h))));
                     break;
+                }
+                case "Marquee":
+                {
+                    // Neon stripes slanted across the case, gliding along it like a barber pole.
+                    AddBase(250);
+                    _flow = new LinearGradientBrush { MappingMode = BrushMappingMode.Absolute, SpreadMethod = GradientSpreadMethod.Repeat };
+                    int n = _cols.Length;
+                    for (int i = 0; i < n; i++)
+                    {
+                        double a = i / (double)n, b = (i + 1) / (double)n, span = b - a;
+                        WpfColor c = _cols[i];
+                        _flow.GradientStops.Add(new GradientStop(A(c, (byte)0), a));
+                        _flow.GradientStops.Add(new GradientStop(A(c, (byte)200), a + span * 0.18));
+                        _flow.GradientStops.Add(new GradientStop(A(Lighter(c, 0.15), (byte)220), a + span * 0.32));
+                        _flow.GradientStops.Add(new GradientStop(A(c, (byte)0), a + span * 0.5));
+                    }
+                    Add(_flow, null, new RectangleGeometry(new Rect(0, 0, _w, _h)));
+                    break;
+                }
+                case "Visor":
+                    // A bright bar sweeps back and forth with a fading trail, like a scanner.
+                    AddBase(245);
+                    for (int i = 0; i < 6; i++)
+                    {
+                        var lg = Along();
+                        lg.GradientStops.Add(new GradientStop(A(_cols[0], (byte)0), 0));
+                        lg.GradientStops.Add(new GradientStop(A(_cols[0], (byte)230), 0.5));
+                        lg.GradientStops.Add(new GradientStop(A(_cols[0], (byte)0), 1));
+                        var rect = new RectangleGeometry(new Rect());
+                        _rects.Add(rect);
+                        _drawings.Add(Add(lg, null, rect));
+                    }
+                    break;
+                case "Comet":
+                    AddBase(245);
+                    for (int c = 0, n = Count(2, 1, 4); c < n; c++)
+                        for (int k = 0; k < 16; k++)
+                        {
+                            var e = new EllipseGeometry(new WpfPoint(), 1, 1);
+                            var sb = new SolidColorBrush(k == 0 ? Lighter(_cols[c % _cols.Length], 0.55) : _cols[c % _cols.Length]);
+                            _ellipses.Add(e);
+                            _solids.Add(sb);
+                            _info.Add(new double[] { c, k, n });
+                            Add(sb, null, e);
+                        }
+                    break;
+                case "Equalizer":
+                {
+                    AddBase(245);
+                    int n = Count(Math.Max(10, Math.Min(36, Long / 14.0)), 5, 72);
+                    _peaks = new double[n];
+                    for (int i = 0; i < n; i++)
+                    {
+                        WpfColor c = Pal(i / Math.Max(1.0, n - 1.0));
+                        var lg = Across();
+                        lg.GradientStops.Add(new GradientStop(A(Lighter(c, 0.35), (byte)235), 0));
+                        lg.GradientStops.Add(new GradientStop(A(Dim(c, 0.6), (byte)200), 1));
+                        var bar = new RectangleGeometry(new Rect(), 1.5, 1.5);
+                        var cap = new RectangleGeometry(new Rect(), 1, 1);
+                        _rects.Add(bar);
+                        _rects.Add(cap);
+                        _info.Add(new[] { rnd.NextDouble() * 10, 1.3 + rnd.NextDouble() * 1.6, 2.1 + rnd.NextDouble() * 2.3 });
+                        Add(lg, null, bar);
+                        Add(new SolidColorBrush(A(Lighter(c, 0.6), (byte)230)), null, cap);
+                    }
+                    break;
+                }
+                case "Fire":
+                {
+                    AddBase(250);
+                    var ember = Across();
+                    ember.GradientStops.Add(new GradientStop(A(_cols[0], (byte)0), 0.35));
+                    ember.GradientStops.Add(new GradientStop(A(Dim(_cols[0], 0.8), (byte)190), 1));
+                    Add(ember, null, new RectangleGeometry(new Rect(0, 0, _w, _h)));
+                    for (int i = 0, n = Count(Math.Max(6, Math.Min(24, Long / 26.0)), 3, 48); i < n; i++)
+                    {
+                        WpfColor c = Cyc(i / (double)n * 0.999);
+                        var lg = Across();
+                        lg.GradientStops.Add(new GradientStop(A(Lighter(c, 0.25), (byte)0), 0));
+                        lg.GradientStops.Add(new GradientStop(A(c, (byte)170), 0.55));
+                        lg.GradientStops.Add(new GradientStop(A(Lighter(c, 0.55), (byte)235), 1));
+                        var geo = new StreamGeometry();
+                        _paths.Add(geo);
+                        _info.Add(new[] { (i + 0.5 + (rnd.NextDouble() - 0.5) * 0.6) / n, 0.5 / n * (1.2 + rnd.NextDouble() * 0.8), rnd.NextDouble() * 20, 2.0 + rnd.NextDouble() * 2.5 });
+                        Add(lg, null, geo);
+                    }
+                    break;
+                }
+                case "Bubbles":
+                    AddBase(245);
+                    for (int i = 0, n = Count(Math.Max(8, Math.Min(30, Long / 18.0)), 4, 60); i < n; i++)
+                    {
+                        WpfColor c = Cyc(rnd.NextDouble());
+                        double r = Math.Max(2.5, Short * (0.06 + rnd.NextDouble() * 0.1));
+                        var e = new EllipseGeometry(new WpfPoint(), r, r);
+                        var fill = new RadialGradientBrush { GradientOrigin = new WpfPoint(0.35, 0.3) };
+                        fill.GradientStops.Add(new GradientStop(A(Colors.White, (byte)120), 0));
+                        fill.GradientStops.Add(new GradientStop(A(c, (byte)40), 0.55));
+                        fill.GradientStops.Add(new GradientStop(A(c, (byte)90), 1));
+                        _ellipses.Add(e);
+                        _info.Add(new[] { rnd.NextDouble(), 8 + rnd.NextDouble() * 16, rnd.NextDouble() * 100, r, rnd.NextDouble() * 6 });
+                        Add(fill, new Pen(new SolidColorBrush(A(Lighter(c, 0.4), (byte)200)), 0.9), e);
+                    }
+                    break;
+                case "Ripple":
+                    AddBase(245);
+                    for (int i = 0, n = Count(Math.Max(2, Math.Min(6, Long / 120.0)), 1, 12); i < n; i++)
+                        for (int ring = 0; ring < 2; ring++)
+                        {
+                            var e = new EllipseGeometry(new WpfPoint(), 1, 1);
+                            var pen = new Pen(new SolidColorBrush(_cols[0]), 1.6);
+                            _ellipses.Add(e);
+                            _pens.Add(pen);
+                            _info.Add(new[] { i, ring, 2.6 + Hash(i, 0, 3) * 1.6 });
+                            Add(null, pen, e);
+                        }
+                    break;
+                case "Mosaic":
+                {
+                    AddBase(250);
+                    int rows = Math.Max(2, Math.Min(6, (int)Math.Round(3 * Math.Sqrt(_amount))));
+                    double cell = Short / rows;
+                    int cols = Math.Max(3, (int)Math.Ceiling(Long / cell));
+                    double gap = Math.Max(1.0, cell * 0.12);
+                    for (int r = 0; r < rows; r++)
+                        for (int c = 0; c < cols; c++)
+                        {
+                            var sb = new SolidColorBrush(Colors.Transparent);
+                            _solids.Add(sb);
+                            _info.Add(new[] { c, r, Hash(c, r, 1) * 10, 0.35 + Hash(c, r, 2) * 0.5 });
+                            Add(sb, null, new RectangleGeometry(R((c * cell + gap / 2) / Long, ((c + 1) * cell - gap / 2) / Long,
+                                (r * cell + gap / 2) / Short, ((r + 1) * cell - gap / 2) / Short), cell * 0.18, cell * 0.18));
+                        }
+                    break;
+                }
                 default:
                     AddBase(235);
                     break;
             }
-        }
-
-        /// <summary>A brush that is clear at both long edges and bright in the middle of the case's short side.</summary>
-        private LinearGradientBrush MakeAcross(WpfColor c, byte peak)
-        {
-            var b = new LinearGradientBrush { StartPoint = _vertical ? new WpfPoint(0, 0.5) : new WpfPoint(0.5, 0), EndPoint = _vertical ? new WpfPoint(1, 0.5) : new WpfPoint(0.5, 1) };
-            b.GradientStops.Add(new GradientStop(A(c, 0), 0));
-            b.GradientStops.Add(new GradientStop(A(c, peak), 0.5));
-            b.GradientStops.Add(new GradientStop(A(c, 0), 1));
-            return b;
         }
 
         /// <summary>Moves the picture forward by <paramref name="dt"/> seconds (already scaled by the speed setting).</summary>
@@ -313,11 +497,11 @@ namespace DockApp
             switch (_mode)
             {
                 case "Aurora":
-                    for (int i = 0; i < _ribbons.Count; i++)
+                    for (int i = 0; i < _paths.Count; i++)
                     {
                         double ph = t * (0.35 + 0.12 * i) + i * 2.1;
                         double center = 0.5 + 0.16 * Math.Sin(t * 0.21 + i * 1.7);
-                        using (var ctx = _ribbons[i].Open())
+                        using (var ctx = _paths[i].Open())
                         {
                             const int N = 30;
                             var top = new WpfPoint[N + 1];
@@ -335,37 +519,42 @@ namespace DockApp
                             for (int k = N; k >= 0; k--) ctx.LineTo(bot[k], false, false);
                         }
                         // Each curtain slowly drifts through the colors and breathes.
-                        var br = (LinearGradientBrush)_ribbonDrawings[i].Brush;
-                        WpfColor c = Cyc(i / 3.0 + t * 0.03);
-                        byte peak = (byte)(95 + 80 * (0.5 + 0.5 * Math.Sin(t * 0.8 + i * 2.0)));
-                        br.GradientStops[0].Color = A(c, 0);
-                        br.GradientStops[1].Color = A(AuraColorMath.MixVibrant(c, Colors.White, 0.12), peak);
-                        br.GradientStops[2].Color = A(c, 0);
+                        var br = (LinearGradientBrush)_drawings[i].Brush;
+                        WpfColor c = Cyc(i / (double)_paths.Count + t * 0.03);
+                        double peak = 95 + 80 * (0.5 + 0.5 * Math.Sin(t * 0.8 + i * 2.0));
+                        br.GradientStops[0].Color = A(c, (byte)0);
+                        br.GradientStops[1].Color = A(Lighter(c, 0.12), peak);
+                        br.GradientStops[2].Color = A(c, (byte)0);
                     }
                     break;
                 case "RgbFlow":
+                case "Marquee":
                 {
-                    double period = Math.Max(120.0, Long * 0.9);
-                    double off = (t * 60.0) % period;
-                    if (_vertical) { _flow.StartPoint = new WpfPoint(0, off); _flow.EndPoint = new WpfPoint(0, off + period); }
-                    else { _flow.StartPoint = new WpfPoint(off, 0); _flow.EndPoint = new WpfPoint(off + period, 0); }
+                    bool stripes = _mode == "Marquee";
+                    double period = stripes ? Math.Max(40.0, Short * 1.4 * _cols.Length / Math.Sqrt(_amount)) : Math.Max(120.0, Long * 0.9);
+                    double off = (t * (stripes ? 34.0 : 60.0)) % period;
+                    // Marquee stripes lean by tilting the gradient direction across the case.
+                    double tilt = stripes ? Short * 0.9 : 0.0;
+                    if (_vertical) { _flow.StartPoint = new WpfPoint(0, off); _flow.EndPoint = new WpfPoint(tilt, off + period); }
+                    else { _flow.StartPoint = new WpfPoint(off, 0); _flow.EndPoint = new WpfPoint(off + period, tilt); }
                     break;
                 }
                 case "Plasma":
-                    for (int i = 0; i < _blobs.Count; i++)
+                    for (int i = 0; i < _ellipses.Count; i++)
                     {
                         double u = 0.5 + 0.48 * Math.Sin(t * (0.23 + 0.07 * i) + i * 1.9);
                         double v = 0.5 + 0.45 * Math.Sin(t * (0.37 + 0.05 * i) + i * 0.8);
-                        _blobs[i].Center = P(u, v);
+                        _ellipses[i].Center = P(u, v);
                     }
                     break;
                 case "Rain":
-                    for (int i = 0; i < _streaks.Count; i++)
+                    for (int i = 0; i < _rects.Count; i++)
                     {
-                        var info = _streakInfo[i];
-                        double span = _h + info[2];
+                        var info = _info[i];
+                        double span = Short + info[2];
                         double y = ((info[3] + t * info[1]) % span) - info[2];
-                        _streaks[i].Rect = new Rect(info[0], y, 1.8, info[2]);
+                        double u = info[0] * Long;
+                        _rects[i].Rect = _vertical ? new Rect(y, u, info[2], 1.8) : new Rect(u, y, 1.8, info[2]);
                     }
                     break;
                 case "Breathe":
@@ -376,31 +565,31 @@ namespace DockApp
                     break;
                 }
                 case "Stars":
-                    for (int i = 0; i < _starBrushes.Count; i++)
+                    for (int i = 0; i < _solids.Count; i++)
                     {
-                        var info = _starInfo[i];
+                        var info = _info[i];
                         double s = Math.Sin(info[0] + t * info[1]);
-                        _starBrushes[i].Opacity = 0.18 + 0.82 * s * s;
+                        _solids[i].Opacity = 0.18 + 0.82 * s * s;
                     }
                     break;
                 case "Fireflies":
-                    for (int i = 0; i < _flies.Count; i++)
+                    for (int i = 0; i < _ellipses.Count; i++)
                     {
-                        var info = _flyInfo[i];
+                        var info = _info[i];
                         double u = info[0] + t * info[2] / Long;
                         u = u - Math.Floor(u);
                         double v = info[1] + 0.12 * Math.Sin(info[3] + t * info[4]);
-                        _flies[i].Center = P(-0.05 + 1.1 * u, v);
+                        _ellipses[i].Center = P(-0.05 + 1.1 * u, v);
                         double pulse = 0.5 + 0.5 * Math.Sin(info[3] * 1.7 + t * info[5]);
-                        _flyDrawings[i].Brush.Opacity = 0.25 + 0.75 * pulse * pulse;
+                        _drawings[i].Brush.Opacity = 0.25 + 0.75 * pulse * pulse;
                     }
                     break;
                 case "Waves":
-                    for (int i = 0; i < _waves.Count; i++)
+                    for (int i = 0; i < _paths.Count; i++)
                     {
-                        double baseLine = 0.40 + 0.17 * i;
+                        double baseLine = _info[i][0];
                         double ph = t * (0.55 + 0.25 * i) * (i % 2 == 0 ? 1 : -1) + i * 1.3;
-                        using (var ctx = _waves[i].Open())
+                        using (var ctx = _paths[i].Open())
                         {
                             const int N = 28;
                             ctx.BeginFigure(P(-0.02, 1.02), true, true);
@@ -421,11 +610,132 @@ namespace DockApp
                     double phase = (t % cycle) / cycle;
                     double band = Math.Max(60.0, Long * 0.35);
                     double pos = -band + (Long + band * 2) * Math.Min(1.0, phase / 0.6);
-                    var shine = (LinearGradientBrush)_sweepDrawing.Brush;
+                    var shine = (LinearGradientBrush)_drawings[0].Brush;
                     if (_vertical) { shine.StartPoint = new WpfPoint(0, pos - band / 2); shine.EndPoint = new WpfPoint(0, pos + band / 2); }
                     else { shine.StartPoint = new WpfPoint(pos - band / 2, 0); shine.EndPoint = new WpfPoint(pos + band / 2, 0); }
                     break;
                 }
+                case "Visor":
+                {
+                    double bar = Math.Max(0.06, 0.14 / Math.Sqrt(_amount));
+                    for (int i = 0; i < _rects.Count; i++)
+                    {
+                        double tt = t - i * 0.07;
+                        double u = 0.5 - 0.5 * Math.Cos(tt * 1.25);
+                        double center = -bar / 2 + (1 + bar) * u;
+                        _rects[i].Rect = R(center - bar / 2, center + bar / 2, 0, 1);
+                        // Each pass takes the next color; the trail fades behind the head.
+                        WpfColor c = Cyc(Math.Floor(tt * 1.25 / Math.PI) / _cols.Length);
+                        var lg = (LinearGradientBrush)_drawings[i].Brush;
+                        double a = 230 * Math.Pow(0.58, i);
+                        lg.GradientStops[0].Color = A(c, (byte)0);
+                        lg.GradientStops[1].Color = A(i == 0 ? Lighter(c, 0.25) : c, a);
+                        lg.GradientStops[2].Color = A(c, (byte)0);
+                    }
+                    break;
+                }
+                case "Comet":
+                    for (int j = 0; j < _ellipses.Count; j++)
+                    {
+                        var info = _info[j];
+                        int c = (int)info[0], k = (int)info[1], n = (int)info[2];
+                        double speed = 0.16 + 0.05 * c;
+                        double tt = t - k * 0.035;
+                        double u = tt * speed + c / (double)n;
+                        long lap = (long)Math.Floor(u);
+                        u -= lap;
+                        double v = 0.5 + 0.28 * Math.Sin(u * Math.PI * 2 * (1 + c % 2) + c * 1.7);
+                        double r = Short * (0.11 - 0.0055 * k) * (k == 0 ? 1.0 : 0.9);
+                        _ellipses[j].Center = P(-0.06 + 1.12 * u, v);
+                        _ellipses[j].RadiusX = _ellipses[j].RadiusY = Math.Max(0.6, r);
+                        // A new lap takes the next color.
+                        WpfColor col = _cols[(int)(((lap + c) % _cols.Length + _cols.Length) % _cols.Length)];
+                        _solids[j].Color = A(k == 0 ? Lighter(col, 0.55) : col, 235 * (1.0 - k / 16.0));
+                    }
+                    break;
+                case "Equalizer":
+                {
+                    int n = _peaks.Length;
+                    double slot = 1.0 / n;
+                    for (int i = 0; i < n; i++)
+                    {
+                        var info = _info[i];
+                        double level = 0.18 + 0.5 * Math.Pow(0.5 + 0.5 * Math.Sin(t * info[1] * 2.1 + info[0]), 2)
+                            + 0.3 * Math.Pow(0.5 + 0.5 * Math.Sin(t * info[2] * 1.7 + info[0] * 2.3), 3);
+                        level = Math.Min(0.96, level);
+                        _peaks[i] = Math.Max(level, _peaks[i] - dt * 0.35);
+                        double u0 = i * slot + slot * 0.18, u1 = (i + 1) * slot - slot * 0.18;
+                        _rects[2 * i].Rect = R(u0, u1, 1.0 - level, 1.0);
+                        double cap = Math.Min(0.995, 1.0 - _peaks[i]);
+                        _rects[2 * i + 1].Rect = R(u0, u1, Math.Max(0.0, cap - 0.045), cap - 0.01);
+                    }
+                    break;
+                }
+                case "Fire":
+                    for (int i = 0; i < _paths.Count; i++)
+                    {
+                        var info = _info[i];
+                        double flick = 0.55 + 0.25 * Math.Sin(t * info[3] + info[2]) + 0.2 * Math.Sin(t * info[3] * 2.3 + info[2] * 1.7);
+                        double height = Math.Max(0.2, Math.Min(0.98, 0.78 * flick));
+                        double half = info[1];
+                        double sway = 0.25 * half * Math.Sin(t * 2.7 + info[2]);
+                        double u = info[0];
+                        using (var ctx = _paths[i].Open())
+                        {
+                            ctx.BeginFigure(P(u - half, 1.02), true, true);
+                            ctx.QuadraticBezierTo(P(u - half * 0.9, 1.0 - height * 0.55), P(u + sway, 1.0 - height), true, true);
+                            ctx.QuadraticBezierTo(P(u + half * 0.9, 1.0 - height * 0.55), P(u + half, 1.02), true, true);
+                        }
+                    }
+                    break;
+                case "Bubbles":
+                    for (int i = 0; i < _ellipses.Count; i++)
+                    {
+                        var info = _info[i];
+                        double r = info[3];
+                        // Bubbles rise toward the top of the screen in both directions of the dock.
+                        double travel = _h + 2 * r;
+                        double y = _h + r - ((info[2] + t * info[1]) % travel);
+                        double x = info[0] * _w + Math.Sin(t * 1.3 + info[4]) * r * 0.8;
+                        _ellipses[i].Center = new WpfPoint(x, y);
+                    }
+                    break;
+                case "Ripple":
+                    for (int j = 0; j < _ellipses.Count; j++)
+                    {
+                        var info = _info[j];
+                        int src = (int)info[0];
+                        double period = info[2];
+                        double phase = t / period + info[1] * 0.5 + src * 0.37;
+                        long round = (long)Math.Floor(phase);
+                        double f = phase - round;
+                        // Each round the drop lands somewhere new and takes a new color.
+                        double u = 0.08 + 0.84 * Hash(src, round, 5);
+                        double v = 0.2 + 0.6 * Hash(src, round, 6);
+                        double maxR = Math.Max(Short * 1.1, Long * 0.12);
+                        double rr = 1 + f * maxR;
+                        _ellipses[j].Center = P(u, v);
+                        _ellipses[j].RadiusX = _ellipses[j].RadiusY = rr;
+                        WpfColor c = _cols[(int)(Hash(src, round, 7) * _cols.Length) % _cols.Length];
+                        ((SolidColorBrush)_pens[j].Brush).Color = A(Lighter(c, 0.2), 230 * (1 - f) * Math.Min(1.0, f * 8));
+                        _pens[j].Thickness = 1.0 + 1.6 * (1 - f);
+                    }
+                    break;
+                case "Mosaic":
+                    for (int i = 0; i < _solids.Count; i++)
+                    {
+                        var info = _info[i];
+                        double rate = info[3];
+                        double phase = t * rate + info[2];
+                        long round = (long)Math.Floor(phase);
+                        double f = phase - round;
+                        double lit = Math.Pow(Math.Max(0.0, Math.Sin(f * Math.PI)), 2.5);
+                        // Only some tiles light in a round, so the grid flickers instead of pulsing together.
+                        if (Hash((int)info[0] * 31 + (int)info[1], round, 8) > 0.55) lit *= 0.12;
+                        WpfColor c = _cols[(int)(Hash((int)info[0], round * 7 + (int)info[1], 9) * _cols.Length) % _cols.Length];
+                        _solids[i].Color = A(c, 26 + 190 * lit);
+                    }
+                    break;
             }
         }
     }

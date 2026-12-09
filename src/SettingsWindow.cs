@@ -52,9 +52,14 @@ namespace DockApp
         private ChoiceField _shapeChoice;
         private ChoiceField _backdropChoice;
         private ChoiceField _shellFillChoice;
-        private ChoiceField _shellAnimChoice;
-        private ChoiceField _shellAnimSpeedChoice;
-        private ChoiceField _shellAnimIntensityChoice;
+        private TextBlock _shellAnimSectionValue;
+        private System.Windows.Controls.Primitives.UniformGrid _shellAnimGallery;
+        private readonly Dictionary<string, Border> _shellAnimCards = new Dictionary<string, Border>();
+        private string _shellAnimGallerySig;
+        private StackPanel _shellAnimSettings;
+        private Slider _shellAnimSpeedSlider, _shellAnimBrightSlider, _shellAnimAmountSlider;
+        private TextBox _shellAnimSpeedVal, _shellAnimBrightVal, _shellAnimAmountVal;
+        private PillSwitch _shellAnimReverseSwitch;
         private Border _shellAnimColorPanel;
         private WrapPanel _shellAnimColorChips;
         private TextBlock _shellAnimColorCount;
@@ -804,29 +809,9 @@ namespace DockApp
             stack.Children.Add(harmony);
             stack.Children.Add(_frameChoice.Root);
             stack.Children.Add(_shellFillChoice.Root);
-            var animChoices = new List<Choice> { new Choice("Off", Localization.Text("Kapalı")) };
-            animChoices.Add(new Choice("Aurora", Localization.Text("Kuzey ışıkları akışı"), Localization.Text("Dalgalanan renkli perdeler kasa boyunca süzülür.")));
-            animChoices.Add(new Choice("RgbFlow", Localization.Text("RGB akış"), Localization.Text("Renkler kasa boyunca kesintisiz akar.")));
-            animChoices.Add(new Choice("Plasma", Localization.Text("Plazma"), Localization.Text("Yumuşak renk lekeleri yavaşça yüzer ve karışır.")));
-            animChoices.Add(new Choice("Rain", Localization.Text("Işık yağmuru"), Localization.Text("İnce ışık çizgileri aşağı doğru akar.")));
-            animChoices.Add(new Choice("Breathe", Localization.Text("Nefes alan geçiş"), Localization.Text("Renk geçişi yavaşça parlayıp söner.")));
-            animChoices.Add(new Choice("Stars", Localization.Text("Yıldızlı gece"), Localization.Text("Koyu gökte küçük yıldızlar parıldar.")));
-            animChoices.Add(new Choice("Fireflies", Localization.Text("Ateş böcekleri"), Localization.Text("Seçtiğin renklerde küçük ışıklar yavaşça süzülür.")));
-            animChoices.Add(new Choice("Waves", Localization.Text("Renk dalgaları"), Localization.Text("Seçtiğin renkler katman katman dalgalanır.")));
-            animChoices.Add(new Choice("Sweep", Localization.Text("Işık süzülmesi"), Localization.Text("Renk geçişinin üstünden ara ara yumuşak bir parıltı geçer.")));
-            _shellAnimChoice = new ChoiceField(Localization.Text("Kasa animasyonu"), ShellAnimSample, animChoices, key => { ApplyChoice(p => p.ShellAnimation = key); RefreshAuraDynamicControls(SelectedProfile()); RefreshShellAnimColors(SelectedProfile()); });
-            stack.Children.Add(_shellAnimChoice.Root);
-            _shellAnimSpeedChoice = new ChoiceField(Localization.Text("Animasyon hızı"), null, new[] {
-                new Choice("50", Localization.Text("Yavaş")), new Choice("100", Localization.Text("Normal")), new Choice("180", Localization.Text("Hızlı"))
-            }, key => ApplyChoice(p => p.ShellAnimSpeedPercent = int.Parse(key)));
-            stack.Children.Add(_shellAnimSpeedChoice.Root);
-            _shellAnimIntensityChoice = new ChoiceField(Localization.Text("Animasyon yoğunluğu"), null, new[] {
-                new Choice("25", Localization.Text("Çok hafif")), new Choice("40", Localization.Text("Hafif")),
-                new Choice("65", Localization.Text("Orta")), new Choice("100", Localization.Text("Canlı"))
-            }, key => ApplyChoice(p => p.ShellAnimIntensity = int.Parse(key)));
-            stack.Children.Add(_shellAnimIntensityChoice.Root);
-            stack.Children.Add(BuildShellAnimColorPanel());
-            stack.Children.Add(MakeSectionTitle(Localization.Text("Simge kutusu"), ""));
+            stack.Children.Add(MakeCollapsibleSection(Localization.Text("Kasa animasyonu"), "ShellAnimGallery", BuildShellAnimGallery(), out _shellAnimSectionValue));
+            stack.Children.Add(BuildShellAnimSettings());
+            stack.Children.Add(BuildShellAnimColorPanel());            stack.Children.Add(MakeSectionTitle(Localization.Text("Simge kutusu"), ""));
             stack.Children.Add(_shapeChoice.Root);
             stack.Children.Add(_backdropChoice.Root);
 
@@ -2196,41 +2181,241 @@ namespace DockApp
         private static readonly List<KeyValuePair<FrameworkElement, ShellAnimator>> _animSamples = new List<KeyValuePair<FrameworkElement, ShellAnimator>>();
         private static System.Windows.Threading.DispatcherTimer _animSampleTimer;
 
-        private static FrameworkElement ShellAnimSample(string key)
+        /// <summary>Keeps <paramref name="anim"/> moving while <paramref name="el"/> is on screen (one shared timer for all previews).</summary>
+        private static void RegisterAnimSample(FrameworkElement el, ShellAnimator anim)
         {
-            if (!ShellAnimator.IsOn(key)) return SampleTile(30, 18, 6, BgCardSel, BdActive);
-            var cols = new[] { WpfColor.FromRgb(34, 211, 238), WpfColor.FromRgb(168, 85, 247), WpfColor.FromRgb(16, 245, 160) };
-            var anim = new ShellAnimator(key, cols, false, 60, 36, 1.0, 0.7);
-            var tile = SampleTile(30, 18, 6, anim.Brush, BdActive);
-            var entry = new KeyValuePair<FrameworkElement, ShellAnimator>(tile, anim);
+            var entry = new KeyValuePair<FrameworkElement, ShellAnimator>(el, anim);
             _animSamples.Add(entry);
-            tile.Unloaded += (s, e) => _animSamples.Remove(entry);
-            tile.Loaded += (s, e) => { if (!_animSamples.Contains(entry)) _animSamples.Add(entry); };
-            tile.IsVisibleChanged += (s, e) =>
-            {
-                if (!tile.IsVisible) return;
-                if (_animSampleTimer == null)
-                {
-                    _animSampleTimer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(66) };
-                    _animSampleTimer.Tick += (s2, e2) =>
-                    {
-                        bool any = false;
-                        for (int i = _animSamples.Count - 1; i >= 0; i--)
-                        {
-                            if (SmoothScroll.IsScrolling) { any = true; break; } // previews wait while the page glides
-                            var pair = _animSamples[i];
-                            if (!pair.Key.IsVisible) continue;
-                            any = true;
-                            pair.Value.Step(0.066);
-                        }
-                        if (!any) _animSampleTimer.Stop();
-                    };
-                }
-                if (!_animSampleTimer.IsEnabled) _animSampleTimer.Start();
-            };
-            return tile;
+            el.Unloaded += (s, e) => _animSamples.Remove(entry);
+            el.Loaded += (s, e) => { if (!_animSamples.Contains(entry)) _animSamples.Add(entry); StartAnimSampleTimer(); };
+            el.IsVisibleChanged += (s, e) => { if (el.IsVisible) StartAnimSampleTimer(); };
+            if (el.IsVisible) StartAnimSampleTimer();
         }
 
+        private static void StartAnimSampleTimer()
+        {
+            if (_animSampleTimer == null)
+            {
+                _animSampleTimer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(40) };
+                _animSampleTimer.Tick += (s2, e2) =>
+                {
+                    bool any = false;
+                    for (int i = _animSamples.Count - 1; i >= 0; i--)
+                    {
+                        if (SmoothScroll.IsScrolling) { any = true; break; } // previews wait while the page glides
+                        var pair = _animSamples[i];
+                        if (!pair.Key.IsVisible) continue;
+                        any = true;
+                        pair.Value.Step(0.04 * _animSampleSpeed);
+                    }
+                    if (!any) _animSampleTimer.Stop();
+                };
+            }
+            if (!_animSampleTimer.IsEnabled) _animSampleTimer.Start();
+        }
+
+        private static double _animSampleSpeed = 1.0;
+
+        /// <summary>Case animation modes in gallery order: key, name, what it looks like.</summary>
+        private static readonly string[][] ShellAnimInfo =
+        {
+            new[] { "Aurora", "Kuzey ışıkları akışı", "Dalgalanan renkli perdeler kasa boyunca süzülür." },
+            new[] { "Plasma", "Plazma", "Yumuşak renk lekeleri yavaşça yüzer ve karışır." },
+            new[] { "Waves", "Renk dalgaları", "Seçtiğin renkler katman katman dalgalanır." },
+            new[] { "RgbFlow", "RGB akış", "Renkler kasa boyunca kesintisiz akar." },
+            new[] { "Marquee", "Neon şeritler", "Eğik renkli şeritler kasa boyunca kayar." },
+            new[] { "Breathe", "Nefes alan geçiş", "Renk geçişi yavaşça parlayıp söner." },
+            new[] { "Sweep", "Işık süzülmesi", "Renk geçişinin üstünden ara ara yumuşak bir parıltı geçer." },
+            new[] { "Visor", "Tarayıcı", "Parlak bir çubuk izini bırakarak bir uçtan öbürüne gidip gelir." },
+            new[] { "Comet", "Kuyruklu yıldız", "Uzun kuyruklu ışıklar kasada kıvrılarak tur atar." },
+            new[] { "Equalizer", "Ekolayzır", "Müzik çubukları gibi inip kalkan renkli sütunlar." },
+            new[] { "Fire", "Alev", "Alttan seçtiğin renklerde alev dilleri titreşir." },
+            new[] { "Rain", "Işık yağmuru", "İnce ışık çizgileri aşağı doğru akar." },
+            new[] { "Bubbles", "Baloncuklar", "Parlak kabarcıklar salınarak yukarı yükselir." },
+            new[] { "Ripple", "Su halkaları", "Rastgele yerlere düşen damlalar genişleyen halkalar açar." },
+            new[] { "Fireflies", "Ateş böcekleri", "Seçtiğin renklerde küçük ışıklar yavaşça süzülür." },
+            new[] { "Stars", "Yıldızlı gece", "Koyu gökte küçük yıldızlar parıldar." },
+            new[] { "Mosaic", "Mozaik", "Karolar rastgele seçtiğin renklerde yanıp söner." },
+        };
+
+        private static string ShellAnimName(string key)
+        {
+            foreach (var m in ShellAnimInfo) if (string.Equals(m[0], key, StringComparison.OrdinalIgnoreCase)) return Localization.Text(m[1]);
+            return Localization.Text("Kapalı");
+        }
+
+        private FrameworkElement BuildShellAnimGallery()
+        {
+            _shellAnimGallery = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, Margin = new Thickness(-4, 0, -4, 8) };
+            return _shellAnimGallery;
+        }
+
+        /// <summary>
+        /// Rebuilds the gallery cards so every preview moves with the dock's own colors, amount and direction.
+        /// Skipped when nothing that changes the previews has changed.
+        /// </summary>
+        private void RefreshShellAnimGallery(DockProfile p)
+        {
+            if (_shellAnimGallery == null || p == null) return;
+            var keys = p.EnsureShellAnimColors();
+            double amount = (p.ShellAnimAmount <= 0 ? 100 : p.ShellAnimAmount) / 100.0;
+            // Previews stay a little brighter than very soft docks, so each mode's character still shows.
+            double bright = Math.Max(0.6, p.ShellAnimIntensity / 100.0);
+            _animSampleSpeed = Math.Max(0.2, Math.Min(3.0, p.ShellAnimSpeedPercent / 100.0));
+            string sig = string.Join(",", keys) + "|" + amount + "|" + p.ShellAnimReverse + "|" + bright;
+            if (sig != _shellAnimGallerySig)
+            {
+                _shellAnimGallerySig = sig;
+                var cols = keys.Select(k => NeonPreset.Get(k).Primary).ToList();
+                _shellAnimGallery.Children.Clear();
+                _shellAnimCards.Clear();
+                _shellAnimGallery.Children.Add(MakeShellAnimCard("Off", Localization.Text("Kapalı"), Localization.Text("Kasa sabit dolgusuyla kalır."), null));
+                foreach (var m in ShellAnimInfo)
+                {
+                    var anim = new ShellAnimator(m[0], cols, false, 236, 46, 1.5,
+                        new ShellAnimOptions { Intensity = bright, Amount = amount, Reverse = p.ShellAnimReverse, NoIconLane = true });
+                    _shellAnimGallery.Children.Add(MakeShellAnimCard(m[0], Localization.Text(m[1]), Localization.Text(m[2]), anim));
+                }
+            }
+            string cur = ShellAnimator.IsOn(p.ShellAnimation) ? p.ShellAnimation : "Off";
+            foreach (var kv in _shellAnimCards)
+            {
+                bool sel = string.Equals(kv.Key, cur, StringComparison.OrdinalIgnoreCase);
+                kv.Value.BorderBrush = sel ? Accent : BdSubtle;
+                kv.Value.Background = sel ? BgCardSel : BgCard;
+            }
+            if (_shellAnimSectionValue != null) _shellAnimSectionValue.Text = ShellAnimName(cur);
+        }
+
+        private Border MakeShellAnimCard(string key, string name, string desc, ShellAnimator anim)
+        {
+            var preview = new Border
+            {
+                Height = 46, CornerRadius = new CornerRadius(8), ClipToBounds = true,
+                Background = anim != null ? (Brush)anim.Brush : BgSidebar,
+                BorderBrush = BdSubtle, BorderThickness = new Thickness(1)
+            };
+            if (anim == null)
+                preview.Child = new TextBlock { Text = "—", Foreground = FgDim, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            else RegisterAnimSample(preview, anim);
+            var body = new StackPanel();
+            body.Children.Add(preview);
+            body.Children.Add(new TextBlock { Text = name, FontSize = 12.5, FontWeight = FontWeights.SemiBold, Foreground = FgPrimary, Margin = new Thickness(2, 7, 2, 1), TextTrimming = TextTrimming.CharacterEllipsis });
+            body.Children.Add(new TextBlock { Text = desc, FontSize = 11, Foreground = FgSecondary, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(2, 0, 2, 0), Height = 30 });
+            var card = new Border
+            {
+                CornerRadius = new CornerRadius(11), Padding = new Thickness(8), Margin = new Thickness(4),
+                Background = BgCard, BorderBrush = BdSubtle, BorderThickness = new Thickness(1.5), Cursor = Cursors.Hand, Child = body
+            };
+            card.MouseLeftButtonUp += (s, e) =>
+            {
+                ApplyChoice(p => p.ShellAnimation = key);
+                RefreshAuraDynamicControls(SelectedProfile());
+                RefreshShellAnimColors(SelectedProfile());
+            };
+            _shellAnimCards[key] = card;
+            return card;
+        }
+
+        private System.Windows.Threading.DispatcherTimer _shellAnimGalleryTimer;
+
+        /// <summary>Rebuilds the previews shortly after a slider stops moving, so dragging stays smooth.</summary>
+        private void QueueShellAnimGalleryRefresh()
+        {
+            if (_shellAnimGalleryTimer == null)
+            {
+                _shellAnimGalleryTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(220) };
+                _shellAnimGalleryTimer.Tick += (s, e) => { _shellAnimGalleryTimer.Stop(); RefreshShellAnimGallery(SelectedProfile()); };
+            }
+            _shellAnimGalleryTimer.Stop();
+            _shellAnimGalleryTimer.Start();
+        }
+
+        /// <summary>Speed, brightness, amount and direction of the case animation; shown while one is on.</summary>
+        private FrameworkElement BuildShellAnimSettings()
+        {
+            _shellAnimSettings = new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
+            var card = new Border
+            {
+                Background = BgSidebar, BorderBrush = BdSubtle, BorderThickness = new Thickness(1.2),
+                CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 8, 14, 8)
+            };
+            var stack = new StackPanel();
+            stack.Children.Add(MakeModernSliderRow(Localization.Text("Animasyon hızı"), 20, 300, "%", true, out _shellAnimSpeedSlider, out _shellAnimSpeedVal, v =>
+            {
+                ApplyChange(p => p.ShellAnimSpeedPercent = (int)v, false);
+                _animSampleSpeed = Math.Max(0.2, v / 100.0);
+            }));
+            stack.Children.Add(MakeModernSliderRow(Localization.Text("Parlaklık"), 25, 100, "%", true, out _shellAnimBrightSlider, out _shellAnimBrightVal, v =>
+            {
+                ApplyChange(p => p.ShellAnimIntensity = (int)v, false);
+                QueueShellAnimGalleryRefresh();
+            }));
+            stack.Children.Add(MakeModernSliderRow(Localization.Text("Parça miktarı"), 30, 200, "%", true, out _shellAnimAmountSlider, out _shellAnimAmountVal, v =>
+            {
+                ApplyChange(p => p.ShellAnimAmount = (int)v, false);
+                QueueShellAnimGalleryRefresh();
+            }));
+            var dir = new DockPanel { Margin = new Thickness(0, 6, 0, 4) };
+            _shellAnimReverseSwitch = new PillSwitch(v =>
+            {
+                ApplyChange(p => p.ShellAnimReverse = v, false);
+                RefreshShellAnimGallery(SelectedProfile());
+            });
+            DockPanel.SetDock(_shellAnimReverseSwitch.Root, Dock.Right);
+            dir.Children.Add(_shellAnimReverseSwitch.Root);
+            dir.Children.Add(new TextBlock { Text = Localization.Text("Ters yönde akış"), Foreground = FgPrimary, FontSize = 12.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+            stack.Children.Add(dir);
+            card.Child = stack;
+            _shellAnimSettings.Children.Add(card);
+            return _shellAnimSettings;
+        }
+
+        /// <summary>Ready-made color sets for the case animation.</summary>
+        private static readonly string[][] ShellAnimPalettes =
+        {
+            new[] { "Neon", "#00F0FF", "#FF2BD6", "#7C3AED" },
+            new[] { "Gün batımı", "#FF5E62", "#FF9966", "#FFD166", "#C2185B" },
+            new[] { "Okyanus", "#00B4D8", "#0077B6", "#48CAE4", "#90E0EF" },
+            new[] { "Orman", "#2D6A4F", "#52B788", "#95D5B2", "#D8F3DC" },
+            new[] { "Ateş", "#FF4800", "#FF8A00", "#FFC300", "#D00000" },
+            new[] { "Buz", "#E0FBFC", "#9AD1F5", "#5BC0EB", "#3A86FF" },
+            new[] { "Pastel", "#FFADAD", "#FFD6A5", "#CAFFBF", "#9BF6FF", "#BDB2FF" },
+            new[] { "Synthwave", "#F72585", "#7209B7", "#3A0CA3", "#4CC9F0" },
+            new[] { "Altın", "#FFD700", "#FFB300", "#FFF1A8" },
+            new[] { "Gökkuşağı", "#FF0000", "#FF8000", "#FFFF00", "#00FF00", "#00C8FF", "#3A3AFF", "#C000FF" },
+            new[] { "Tek renk", "#E6E6E6", "#8C8C8C" },
+        };
+
+        private FrameworkElement BuildShellAnimPalettes()
+        {
+            var wrap = new WrapPanel { Margin = new Thickness(0, 2, 0, 8) };
+            foreach (var pal in ShellAnimPalettes)
+            {
+                var colors = pal.Skip(1).ToList();
+                var grad = new LinearGradientBrush { StartPoint = new WpfPoint(0, 0.5), EndPoint = new WpfPoint(1, 0.5) };
+                for (int i = 0; i < colors.Count; i++)
+                    grad.GradientStops.Add(new GradientStop((WpfColor)ColorConverter.ConvertFromString(colors[i]), colors.Count == 1 ? 0 : i / (double)(colors.Count - 1)));
+                var row = new StackPanel { Orientation = Orientation.Horizontal };
+                row.Children.Add(new Border { Width = 34, Height = 12, CornerRadius = new CornerRadius(6), Background = grad, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 7, 0) });
+                row.Children.Add(new TextBlock { Text = Localization.Text(pal[0]), FontSize = 11.5, Foreground = FgPrimary, VerticalAlignment = VerticalAlignment.Center });
+                var btn = new Border
+                {
+                    Child = row, Padding = new Thickness(8, 5, 10, 5), Margin = new Thickness(0, 0, 6, 6),
+                    CornerRadius = new CornerRadius(14), Background = BgCard, BorderBrush = BdSubtle, BorderThickness = new Thickness(1), Cursor = Cursors.Hand
+                };
+                btn.MouseEnter += (s, e) => btn.BorderBrush = Accent;
+                btn.MouseLeave += (s, e) => btn.BorderBrush = BdSubtle;
+                btn.MouseLeftButtonUp += (s, e) =>
+                {
+                    ApplyChange(pr => pr.ShellAnimColors = new List<string>(colors), false);
+                    _shellAnimColorIndex = 0;
+                    RefreshShellAnimColors(SelectedProfile());
+                };
+                wrap.Children.Add(btn);
+            }
+            return wrap;
+        }
         private static FrameworkElement SurfaceSample(string key)
         {
             Brush fill = key == "Transparent" || key == "Outline" ? WpfBrushes.Transparent
@@ -2552,6 +2737,8 @@ namespace DockApp
 
             _shellAnimColorChips = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
             panel.Children.Add(_shellAnimColorChips);
+            panel.Children.Add(new TextBlock { Text = Localization.Text("Hazır paletler"), FontSize = 11.5, Foreground = FgSecondary, Margin = new Thickness(0, 4, 0, 6) });
+            panel.Children.Add(BuildShellAnimPalettes());
             panel.Children.Add(new TextBlock { Text = Localization.Text("Bir rengi seç, sonra aşağıdan yenisini tıkla:"), FontSize = 11.5, Foreground = FgSecondary, Margin = new Thickness(0, 2, 0, 7) });
 
             var palette = new WrapPanel();
@@ -2601,6 +2788,32 @@ namespace DockApp
             UpdateLayout();
         }
 
+        /// <summary>Opens the case animation gallery, lets its previews move a little and scrolls it into view.</summary>
+        internal System.Windows.Media.Imaging.BitmapSource GalleryImageForTest;
+
+        internal void ShowShellAnimGalleryForTest()
+        {
+            SwitchTab(0);
+            if (_shellAnimGallery == null || _shellAnimCards.Count != ShellAnimator.Modes.Length + 1)
+                throw new InvalidOperationException("Case animation gallery does not list every mode.");
+            _shellAnimGallery.Visibility = Visibility.Visible;
+            UpdateLayout();
+            foreach (var pair in _animSamples) pair.Value.Step(2.0);
+            ((FrameworkElement)_shellAnimGallery.Children[1]).BringIntoView();
+            UpdateLayout();
+            var g = _shellAnimGallery;
+            var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap((int)g.ActualWidth, (int)g.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+            var dv = new DrawingVisual();
+            using (var dc = dv.RenderOpen())
+            {
+                dc.DrawRectangle(BgSidebar, null, new Rect(0, 0, g.ActualWidth, g.ActualHeight));
+                dc.DrawRectangle(new VisualBrush(g), null, new Rect(0, 0, g.ActualWidth, g.ActualHeight));
+            }
+            bmp.Render(dv);
+            GalleryImageForTest = bmp;
+            UpdateLayout();
+        }
+
         private static string NextShellAnimColor(List<string> current)
         {
             string[] picks = { "Cyan", "Magenta", "Gold", "Emerald", "Ultraviolet", "HotPink", "LaserCyan", "CyberYellow" };
@@ -2614,6 +2827,24 @@ namespace DockApp
             if (_shellAnimColorPanel == null || p == null) return;
             bool on = ShellAnimator.IsOn(p.ShellAnimation);
             _shellAnimColorPanel.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            if (_shellAnimSettings != null)
+            {
+                _shellAnimSettings.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+                bool was = _loading;
+                _loading = true;
+                try
+                {
+                    _shellAnimSpeedSlider.Value = Math.Max(20, Math.Min(300, p.ShellAnimSpeedPercent));
+                    _shellAnimSpeedVal.Text = ((int)_shellAnimSpeedSlider.Value).ToString();
+                    _shellAnimBrightSlider.Value = Math.Max(25, Math.Min(100, p.ShellAnimIntensity));
+                    _shellAnimBrightVal.Text = ((int)_shellAnimBrightSlider.Value).ToString();
+                    _shellAnimAmountSlider.Value = Math.Max(30, Math.Min(200, p.ShellAnimAmount <= 0 ? 100 : p.ShellAnimAmount));
+                    _shellAnimAmountVal.Text = ((int)_shellAnimAmountSlider.Value).ToString();
+                    _shellAnimReverseSwitch.SetChecked(p.ShellAnimReverse, true);
+                }
+                finally { _loading = was; }
+            }
+            RefreshShellAnimGallery(p);
             if (!on) return;
             var cols = p.EnsureShellAnimColors();
             _shellAnimColorIndex = Math.Max(0, Math.Min(cols.Count - 1, _shellAnimColorIndex));
@@ -2865,10 +3096,7 @@ namespace DockApp
             MarkThemeCard(p.Theme);
             _shapeChoice.Select(p.IconShape, "Auto");
             _shellFillChoice.Select(p.ShellFillMode, "Theme");
-            _shellAnimChoice.Select(ShellAnimator.IsOn(p.ShellAnimation) ? p.ShellAnimation : "Off", "Off");
-            _shellAnimSpeedChoice.Select(p.ShellAnimSpeedPercent <= 70 ? "50" : p.ShellAnimSpeedPercent >= 140 ? "180" : "100", "100");
             RefreshShellAnimColors(p);
-            _shellAnimIntensityChoice.Select(p.ShellAnimIntensity <= 32 ? "25" : p.ShellAnimIntensity <= 52 ? "40" : p.ShellAnimIntensity <= 82 ? "65" : "100", "40");
             _backdropChoice.Select(p.CardBackdropMode, "Auto");
             _effectChoice.Select(p.EffectMode, ThemePalette.Get(p.Theme).DefaultEffect ?? "Hybrid3DWave");
             _auraChoice.Select(p.ReactiveMode, "Off");
