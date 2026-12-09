@@ -46,6 +46,7 @@ namespace DockApp
         public string ShellFillColor { get; set; }
         public string ShellAnimation { get; set; }      // "Off" or a ShellAnimator.Modes key; colors come from AuraColors.
         public int ShellAnimSpeedPercent { get; set; }  // 50 slow, 100 normal, 180 fast.
+        public List<string> ShellAnimColors { get; set; } // 1 to 7 colors of the case animation; empty means "use the case light colors".
         public int ShellAnimIntensity { get; set; }     // 25 very soft .. 100 vivid; how strongly the case animation shows behind the icons.
         public string FrameCustomColor { get; set; } // "Auto" or any NeonPreset key or "#RRGGBB"
         public string IconShape { get; set; }        // "Auto", "Sharp", "Squircle", "Circle"
@@ -162,6 +163,22 @@ namespace DockApp
                 AuraColors.Insert(0, FrameCustomColor);
             }
             FrameCustomColor = "Auto";
+        }
+
+        /// <summary>
+        /// The case animation's own colors, cleaned up. Profiles saved before it had its own list start
+        /// from a copy of the case light colors, so their look does not change.
+        /// </summary>
+        public List<string> EnsureShellAnimColors()
+        {
+            if (ShellAnimColors != null) ShellAnimColors.RemoveAll(c => string.IsNullOrWhiteSpace(c) || string.Equals(c, "Rainbow", StringComparison.OrdinalIgnoreCase));
+            if (ShellAnimColors == null || ShellAnimColors.Count == 0)
+            {
+                EnsureValidAuraColors();
+                ShellAnimColors = new List<string>(AuraColors);
+            }
+            while (ShellAnimColors.Count > 7) ShellAnimColors.RemoveAt(ShellAnimColors.Count - 1);
+            return ShellAnimColors;
         }
 
         public void EnsureValidAuraColors()

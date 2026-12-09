@@ -55,6 +55,11 @@ namespace DockApp
         private ChoiceField _shellAnimChoice;
         private ChoiceField _shellAnimSpeedChoice;
         private ChoiceField _shellAnimIntensityChoice;
+        private Border _shellAnimColorPanel;
+        private WrapPanel _shellAnimColorChips;
+        private TextBlock _shellAnimColorCount;
+        private Button _shellAnimAddColor, _shellAnimRemoveColor;
+        private int _shellAnimColorIndex;
         private bool _applyFullThemeHarmony = true;
         private PillSwitch _themeHarmonySwitch;
 
@@ -809,7 +814,7 @@ namespace DockApp
             animChoices.Add(new Choice("Fireflies", Localization.Text("Ateş böcekleri"), Localization.Text("Seçtiğin renklerde küçük ışıklar yavaşça süzülür.")));
             animChoices.Add(new Choice("Waves", Localization.Text("Renk dalgaları"), Localization.Text("Seçtiğin renkler katman katman dalgalanır.")));
             animChoices.Add(new Choice("Sweep", Localization.Text("Işık süzülmesi"), Localization.Text("Renk geçişinin üstünden ara ara yumuşak bir parıltı geçer.")));
-            _shellAnimChoice = new ChoiceField(Localization.Text("Kasa animasyonu"), ShellAnimSample, animChoices, key => { ApplyChoice(p => p.ShellAnimation = key); RefreshAuraDynamicControls(SelectedProfile()); });
+            _shellAnimChoice = new ChoiceField(Localization.Text("Kasa animasyonu"), ShellAnimSample, animChoices, key => { ApplyChoice(p => p.ShellAnimation = key); RefreshAuraDynamicControls(SelectedProfile()); RefreshShellAnimColors(SelectedProfile()); });
             stack.Children.Add(_shellAnimChoice.Root);
             _shellAnimSpeedChoice = new ChoiceField(Localization.Text("Animasyon hızı"), null, new[] {
                 new Choice("50", Localization.Text("Yavaş")), new Choice("100", Localization.Text("Normal")), new Choice("180", Localization.Text("Hızlı"))
@@ -820,20 +825,7 @@ namespace DockApp
                 new Choice("65", Localization.Text("Orta")), new Choice("100", Localization.Text("Canlı"))
             }, key => ApplyChoice(p => p.ShellAnimIntensity = int.Parse(key)));
             stack.Children.Add(_shellAnimIntensityChoice.Root);
-            var animColorRow = new DockPanel { Margin = new Thickness(10, -2, 10, 12), LastChildFill = true };
-            var pickColors = MakeToolbarBtn(Localization.Text("Renkleri seç"), false, () =>
-            {
-                SwitchTab(1);
-                Dispatcher.BeginInvoke(new Action(() => _auraColorSequencerPanel.BringIntoView()), System.Windows.Threading.DispatcherPriority.Loaded);
-            });
-            DockPanel.SetDock(pickColors, Dock.Right);
-            animColorRow.Children.Add(pickColors);
-            animColorRow.Children.Add(new TextBlock
-            {
-                Text = Localization.Text("Animasyon renklerini kasa ışığının Renk Dizisi'nden alır."),
-                Foreground = FgSecondary, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center
-            });
-            stack.Children.Add(animColorRow);
+            stack.Children.Add(BuildShellAnimColorPanel());
             stack.Children.Add(MakeSectionTitle(Localization.Text("Simge kutusu"), ""));
             stack.Children.Add(_shapeChoice.Root);
             stack.Children.Add(_backdropChoice.Root);
@@ -1179,7 +1171,6 @@ namespace DockApp
 
             _auraColorSequencerPanel.Child = seqStack;
             reactStack.Children.Add(_auraActiveControlsPanel);
-            // Outside the light-only panel: the case animation uses the same colors while the light is off.
             reactStack.Children.Add(_auraColorSequencerPanel);
 
             reactCard.Child = reactStack;
@@ -2518,6 +2509,138 @@ namespace DockApp
             };
         }
 
+        /// <summary>The case animation's own colors: a chip per color (click to pick it), add/remove, and a palette.</summary>
+        private Border BuildShellAnimColorPanel()
+        {
+            _shellAnimColorPanel = new Border
+            {
+                Background = BgSidebar, BorderBrush = BdSubtle, BorderThickness = new Thickness(1.2),
+                CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 12, 14, 12), Margin = new Thickness(0, 2, 0, 12)
+            };
+            var panel = new StackPanel();
+            var header = new DockPanel { Margin = new Thickness(0, 0, 0, 8), LastChildFill = true };
+            var actions = new StackPanel { Orientation = Orientation.Horizontal };
+            _shellAnimAddColor = MakeToolbarBtn(Localization.Text("+ Renk Ekle"), true, () =>
+            {
+                var p = SelectedProfile();
+                if (p == null || p.EnsureShellAnimColors().Count >= 7) return;
+                string next = NextShellAnimColor(p.ShellAnimColors);
+                ApplyChange(pr => { if (pr.EnsureShellAnimColors().Count < 7) pr.ShellAnimColors.Add(next); }, false);
+                _shellAnimColorIndex = p.ShellAnimColors.Count - 1;
+                RefreshShellAnimColors(p);
+            });
+            _shellAnimAddColor.Margin = new Thickness(0, 0, 6, 0);
+            _shellAnimRemoveColor = MakeToolbarBtn(Localization.Text("− Seçili Rengi Çıkar"), false, () =>
+            {
+                var p = SelectedProfile();
+                if (p == null || p.EnsureShellAnimColors().Count <= 1) return;
+                int idx = Math.Max(0, Math.Min(p.ShellAnimColors.Count - 1, _shellAnimColorIndex));
+                ApplyChange(pr => { if (pr.EnsureShellAnimColors().Count > 1 && idx < pr.ShellAnimColors.Count) pr.ShellAnimColors.RemoveAt(idx); }, false);
+                _shellAnimColorIndex = Math.Min(idx, p.ShellAnimColors.Count - 1);
+                RefreshShellAnimColors(p);
+            });
+            actions.Children.Add(_shellAnimAddColor);
+            actions.Children.Add(_shellAnimRemoveColor);
+            DockPanel.SetDock(actions, Dock.Right);
+            header.Children.Add(actions);
+            var title = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            title.Children.Add(new TextBlock { Text = Localization.Text("Animasyon renkleri"), FontSize = 12.5, FontWeight = FontWeights.SemiBold, Foreground = FgPrimary, VerticalAlignment = VerticalAlignment.Center });
+            _shellAnimColorCount = new TextBlock { FontSize = 11, Foreground = FgDim, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+            title.Children.Add(_shellAnimColorCount);
+            header.Children.Add(title);
+            panel.Children.Add(header);
+
+            _shellAnimColorChips = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
+            panel.Children.Add(_shellAnimColorChips);
+            panel.Children.Add(new TextBlock { Text = Localization.Text("Bir rengi seç, sonra aşağıdan yenisini tıkla:"), FontSize = 11.5, Foreground = FgSecondary, Margin = new Thickness(0, 2, 0, 7) });
+
+            var palette = new WrapPanel();
+            Action<string> setColor = key =>
+            {
+                var p = SelectedProfile();
+                if (p == null) return;
+                int idx = Math.Max(0, Math.Min(p.EnsureShellAnimColors().Count - 1, _shellAnimColorIndex));
+                ApplyChange(pr => { if (idx < pr.EnsureShellAnimColors().Count) pr.ShellAnimColors[idx] = key; }, false);
+                RefreshShellAnimColors(p);
+            };
+            TextBlock customTxt;
+            palette.Children.Add(MakeCustomRgbButton(out customTxt, () =>
+            {
+                var p = SelectedProfile();
+                if (p == null) return;
+                int idx = Math.Max(0, Math.Min(p.EnsureShellAnimColors().Count - 1, _shellAnimColorIndex));
+                string hex = RgbPickerDialog.PickColor(this, Localization.Text("Animasyon renkleri") + " " + (idx + 1), NeonPreset.Get(p.ShellAnimColors[idx]).Primary);
+                if (!string.IsNullOrEmpty(hex)) setColor(hex);
+            }));
+            foreach (var np in NeonPreset.All)
+            {
+                if (np.IsRainbow) continue;
+                string key = np.Key;
+                var sw = new Border
+                {
+                    Width = 25, Height = 25, CornerRadius = new CornerRadius(12.5),
+                    Background = new LinearGradientBrush(np.Primary, np.Secondary, 45),
+                    BorderThickness = new Thickness(2.0), BorderBrush = WpfBrushes.Transparent,
+                    Margin = new Thickness(0, 0, 6, 6), Cursor = Cursors.Hand, ToolTip = np.DisplayName
+                };
+                sw.MouseLeftButtonUp += (s, e) => setColor(key);
+                palette.Children.Add(sw);
+            }
+            panel.Children.Add(palette);
+            _shellAnimColorPanel.Child = panel;
+            return _shellAnimColorPanel;
+        }
+
+        internal void ShowShellAnimColorsForTest()
+        {
+            SwitchTab(0);
+            UpdateLayout();
+            if (_shellAnimColorPanel == null || _shellAnimColorPanel.Visibility != Visibility.Visible)
+                throw new InvalidOperationException("Case animation colors are not shown on the Appearance page.");
+            _shellAnimColorPanel.BringIntoView();
+            UpdateLayout();
+        }
+
+        private static string NextShellAnimColor(List<string> current)
+        {
+            string[] picks = { "Cyan", "Magenta", "Gold", "Emerald", "Ultraviolet", "HotPink", "LaserCyan", "CyberYellow" };
+            foreach (var k in picks)
+                if (!current.Any(c => string.Equals(c, k, StringComparison.OrdinalIgnoreCase)) && NeonPreset.All.Any(n => n.Key == k)) return k;
+            return current.Count > 0 ? current[current.Count - 1] : "Cyan";
+        }
+
+        private void RefreshShellAnimColors(DockProfile p)
+        {
+            if (_shellAnimColorPanel == null || p == null) return;
+            bool on = ShellAnimator.IsOn(p.ShellAnimation);
+            _shellAnimColorPanel.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            if (!on) return;
+            var cols = p.EnsureShellAnimColors();
+            _shellAnimColorIndex = Math.Max(0, Math.Min(cols.Count - 1, _shellAnimColorIndex));
+            _shellAnimColorCount.Text = cols.Count + " / 7";
+            _shellAnimAddColor.IsEnabled = cols.Count < 7;
+            _shellAnimRemoveColor.IsEnabled = cols.Count > 1;
+            _shellAnimColorChips.Children.Clear();
+            for (int i = 0; i < cols.Count; i++)
+            {
+                int index = i;
+                var c = NeonPreset.Get(cols[i]).Primary;
+                bool active = i == _shellAnimColorIndex;
+                var chip = new Border
+                {
+                    Width = 34, Height = 34, CornerRadius = new CornerRadius(9),
+                    Background = new SolidColorBrush(c),
+                    BorderThickness = new Thickness(active ? 3 : 1), BorderBrush = active ? (Brush)WpfBrushes.White : BdSubtle,
+                    Margin = new Thickness(0, 0, 8, 4), Cursor = Cursors.Hand,
+                    Child = new TextBlock { Text = (i + 1).ToString(), FontSize = 11, FontWeight = FontWeights.Bold, Foreground = WpfBrushes.White,
+                        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                        Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 3, ShadowDepth = 0, Opacity = 0.9 } }
+                };
+                chip.MouseLeftButtonUp += (s, e) => { _shellAnimColorIndex = index; RefreshShellAnimColors(SelectedProfile()); };
+                _shellAnimColorChips.Children.Add(chip);
+            }
+        }
+
         private Grid MakeModernSliderRow(string label, double min, double max, string unit, bool unitPrefix, out Slider slider, out TextBox valBox, Action<double> onChange)
         {
             var g = new Grid { Margin = new Thickness(0, 5, 0, 7) };
@@ -2744,6 +2867,7 @@ namespace DockApp
             _shellFillChoice.Select(p.ShellFillMode, "Theme");
             _shellAnimChoice.Select(ShellAnimator.IsOn(p.ShellAnimation) ? p.ShellAnimation : "Off", "Off");
             _shellAnimSpeedChoice.Select(p.ShellAnimSpeedPercent <= 70 ? "50" : p.ShellAnimSpeedPercent >= 140 ? "180" : "100", "100");
+            RefreshShellAnimColors(p);
             _shellAnimIntensityChoice.Select(p.ShellAnimIntensity <= 32 ? "25" : p.ShellAnimIntensity <= 52 ? "40" : p.ShellAnimIntensity <= 82 ? "65" : "100", "40");
             _backdropChoice.Select(p.CardBackdropMode, "Auto");
             _effectChoice.Select(p.EffectMode, ThemePalette.Get(p.Theme).DefaultEffect ?? "Hybrid3DWave");
@@ -3150,7 +3274,7 @@ namespace DockApp
             _auraActiveControlsPanel.Visibility = isOff ? Visibility.Collapsed : Visibility.Visible;
 
             // 2. Hide Color Picker completely for fixed/rainbow modes; ONLY show when mode uses custom colors!
-            _auraColorSequencerPanel.Visibility = ((!isOff && preset.UsesCustomColors) || ShellAnimator.IsOn(p.ShellAnimation)) ? Visibility.Visible : Visibility.Collapsed;
+            _auraColorSequencerPanel.Visibility = (!isOff && preset.UsesCustomColors) ? Visibility.Visible : Visibility.Collapsed;
 
 
             // 4. Context-aware Icon Rim 1..7 Color Sequencer (ONLY visible when selected IconRimMode uses custom colors!)

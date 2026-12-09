@@ -1236,6 +1236,15 @@ namespace DockApp
             NotifySettingsRefresh();
             _settingsWindow.UpdateLayout();
             SaveVisual(_settingsWindow, Path.Combine(outDir, "studio-vertical.png"));
+            // The case animation with its own color editor.
+            first.IsVertical = false;
+            first.ShellAnimation = "Fireflies";
+            first.ShellAnimColors = new List<string> { "Cyan", "Gold", "HotPink" };
+            win.ApplyProfileAndRebuild(false);
+            NotifySettingsRefresh();
+            _settingsWindow.ShowShellAnimColorsForTest();
+            SaveVisual(_settingsWindow, Path.Combine(outDir, "studio-case-colors.png"));
+            first.ShellAnimation = "Off";
             // Opt-in only: this captures real windows from the screen, which may show personal content.
             if (Environment.GetCommandLineArgs().Any(a => string.Equals(a, "--with-live-preview", StringComparison.OrdinalIgnoreCase)))
                 CaptureWindowPreview(Path.Combine(outDir, "window-preview.png"));

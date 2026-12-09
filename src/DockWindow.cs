@@ -1208,8 +1208,7 @@ namespace DockApp
             // A moving case background replaces the still fill while it is switched on.
             if (ShellAnimator.IsOn(Profile.ShellAnimation))
             {
-                Profile.EnsureValidAuraColors();
-                var cols = Profile.AuraColors.Select(k => NeonPreset.Get(k).Primary).ToList();
+                var cols = Profile.EnsureShellAnimColors().Select(k => NeonPreset.Get(k).Primary).ToList();
                 _shellAnim = new ShellAnimator(Profile.ShellAnimation, cols, Profile.IsVertical, w, h, _shellAnim != null ? _shellAnim.Time : 0.0, Profile.ShellAnimIntensity / 100.0);
                 fillOverride = _shellAnim.Brush;
                 WakeRenderLoop();
