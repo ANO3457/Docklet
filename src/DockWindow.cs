@@ -4576,8 +4576,37 @@ namespace DockApp
             _shellAnimPending += dt;
             if (_shellAnimPending < 1.0 / 30.0) return;
             double speed = Math.Max(0.2, Math.Min(3.0, Profile.ShellAnimSpeedPercent / 100.0));
+            if (_shellAnim.FollowsPointer) _shellAnim.SetPointer(ShellPointerAlong());
             _shellAnim.Step(Math.Min(0.25, _shellAnimPending) * speed);
             _shellAnimPending = 0.0;
+        }
+
+        internal double? ShellPointerForTest;
+        internal double ShellAnimCoreForTest { get { return _shellAnim == null ? -1 : _shellAnim.CoreForTest; } }
+
+        /// <summary>
+        /// Where the pointer is along the case (0..1), or null when it is off the case's length or far from it across.
+        /// </summary>
+        private double? ShellPointerAlong()
+        {
+            if (ShellPointerForTest.HasValue) return ShellPointerForTest.Value < 0 ? (double?)null : ShellPointerForTest.Value;
+            if (_shellBorder == null || PresentationSource.FromVisual(_shellBorder) == null) return null;
+            double w = _shellBorder.ActualWidth, h = _shellBorder.ActualHeight;
+            if (w <= 0 || h <= 0) return null;
+            WpfPoint p;
+            if (_hasCanvasMouse) p = _wheelCanvas.TranslatePoint(_canvasMousePos, _shellBorder);
+            else
+            {
+                POINT pt;
+                if (!GetCursorPos(out pt)) return null;
+                p = _shellBorder.PointFromScreen(new WpfPoint(pt.X, pt.Y));
+            }
+            bool vertical = Profile.IsVertical;
+            double along = vertical ? p.Y / h : p.X / w;
+            double across = vertical ? p.X : p.Y, thick = vertical ? w : h;
+            // Follow while the pointer is over the case or within one case thickness of it.
+            if (along < -0.05 || along > 1.05 || across < -thick || across > thick * 2) return null;
+            return along;
         }
 
         /// <summary>Time of the running case animation, or -1 when none runs; for the self-test.</summary>

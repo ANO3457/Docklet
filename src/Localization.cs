@@ -100,7 +100,7 @@ namespace DockApp
             { "Neon şeritler", new[] { "Neon stripes", "Neonstreifen", "Franjas de neón" } },
             { "Eğik renkli şeritler kasa boyunca kayar.", new[] { "Slanted color stripes glide along the case.", "Schräge Farbstreifen gleiten am Gehäuse entlang.", "Franjas de color inclinadas se deslizan por la carcasa." } },
             { "Tarayıcı", new[] { "Scanner", "Scanner", "Escáner" } },
-            { "Parlak bir çubuk izini bırakarak bir uçtan öbürüne gidip gelir.", new[] { "A bright bar sweeps from end to end, leaving a trail.", "Ein heller Balken fährt mit Leuchtspur von Ende zu Ende.", "Una barra brillante va de un extremo a otro dejando estela." } },
+            { "Parlak ışık çekirdeği izini bırakarak fareyi takip eder; fare uzaktayken ortada salınır.", new[] { "A bright core follows the pointer with a trail; with the pointer away it sways in the middle.", "Ein heller Kern folgt mit Leuchtspur dem Zeiger; ist er weg, pendelt er in der Mitte.", "Un núcleo brillante sigue al puntero con estela; si el puntero se aleja, oscila en el centro." } },
             { "Kuyruklu yıldız", new[] { "Comet", "Komet", "Cometa" } },
             { "Uzun kuyruklu ışıklar kasada kıvrılarak tur atar.", new[] { "Lights with long tails curve around the case.", "Lichter mit langen Schweifen ziehen kurvig ihre Runden.", "Luces con largas colas recorren la carcasa en curvas." } },
             { "Ekolayzır", new[] { "Equalizer", "Equalizer", "Ecualizador" } },

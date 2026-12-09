@@ -508,6 +508,29 @@ namespace DockApp
                     if (!win.ShellAnimationShownForTest() || t0 < 0 || t1 <= t0)
                         throw new InvalidOperationException("Case animation does not run: " + anim + (vert ? " vertical" : " horizontal"));
                 }
+            // The scanner core follows the pointer along the case, in both directions and reversed.
+            foreach (bool rev in new[] { false, true })
+            {
+                first.IsVertical = rev;
+                first.ShellAnimation = "Visor";
+                first.ShellAnimReverse = rev;
+                win.ApplyProfileAndRebuild(false);
+                foreach (double target in new[] { 0.85, 0.15 })
+                {
+                    win.ShellPointerForTest = target;
+                    for (int s = 0; s < 40; s++) win.ShellAnimationTimeForTest(0.05);
+                    double core = win.ShellAnimCoreForTest;
+                    if (Math.Abs(core - target) > 0.05) throw new InvalidOperationException("Scanner does not follow the pointer: " + core + " for " + target + (rev ? " reversed" : ""));
+                }
+                win.ShellPointerForTest = -1; // pointer away: the core drifts back toward the middle
+                for (int s = 0; s < 80; s++) win.ShellAnimationTimeForTest(0.05);
+                if (Math.Abs(win.ShellAnimCoreForTest - 0.5) > 0.36) throw new InvalidOperationException("Scanner does not drift back when the pointer leaves.");
+                win.ShellPointerForTest = null;
+            }
+            first.ShellAnimReverse = false;
+            first.ShellAnimation = "Aurora";
+            first.IsVertical = true;
+            win.ApplyProfileAndRebuild(false);
             // Every mode also draws with few or many pieces, reversed, at any brightness, and with one or seven colors.
             {
                 var one = new List<WpfColor> { WpfColor.FromRgb(255, 80, 0) };

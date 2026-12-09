@@ -2245,7 +2245,7 @@ namespace DockApp
             new[] { "Marquee", "Neon şeritler", "Eğik renkli şeritler kasa boyunca kayar." },
             new[] { "Breathe", "Nefes alan geçiş", "Renk geçişi yavaşça parlayıp söner." },
             new[] { "Sweep", "Işık süzülmesi", "Renk geçişinin üstünden ara ara yumuşak bir parıltı geçer." },
-            new[] { "Visor", "Tarayıcı", "Parlak bir çubuk izini bırakarak bir uçtan öbürüne gidip gelir." },
+            new[] { "Visor", "Tarayıcı", "Parlak ışık çekirdeği izini bırakarak fareyi takip eder; fare uzaktayken ortada salınır." },
             new[] { "Comet", "Kuyruklu yıldız", "Uzun kuyruklu ışıklar kasada kıvrılarak tur atar." },
             new[] { "Equalizer", "Ekolayzır", "Müzik çubukları gibi inip kalkan renkli sütunlar." },
             new[] { "Fire", "Alev", "Alttan seçtiğin renklerde alev dilleri titreşir." },

@@ -62,6 +62,24 @@ namespace DockApp
         private readonly List<Pen> _pens = new List<Pen>();
         private LinearGradientBrush _flow;
         private double[] _peaks;
+        private double[] _follow;
+        private double? _pointer;
+        private readonly bool _reverse;
+
+        /// <summary>True for modes that react to the pointer, so the dock keeps feeding it.</summary>
+        internal bool FollowsPointer { get { return _mode == "Visor"; } }
+
+        /// <summary>Where the bright core is along the case (0..1, in the dock's own direction), or -1.</summary>
+        internal double CoreForTest { get { return _follow == null ? -1 : (_reverse ? 1.0 - _follow[0] : _follow[0]); } }
+
+        /// <summary>
+        /// Where the pointer is along the case (0..1), or null when it is away. Modes that react to the pointer chase it.
+        /// </summary>
+        internal void SetPointer(double? along)
+        {
+            if (along.HasValue && _reverse) along = 1.0 - along.Value;
+            _pointer = along.HasValue ? Math.Max(0.0, Math.Min(1.0, along.Value)) : (double?)null;
+        }
 
         internal ShellAnimator(string mode, IList<WpfColor> colors, bool vertical, double w, double h, double startTime)
             : this(mode, colors, vertical, w, h, startTime, ShellAnimOptions.Default)
@@ -79,6 +97,7 @@ namespace DockApp
         {
             Intensity = Math.Max(0.25, Math.Min(1.0, options.Intensity <= 0 ? 1.0 : options.Intensity));
             _amount = Math.Max(0.3, Math.Min(2.0, options.Amount <= 0 ? 1.0 : options.Amount));
+            _reverse = options.Reverse;
             _mode = mode;
             _vertical = vertical;
             _w = Math.Max(8.0, w);
@@ -375,8 +394,10 @@ namespace DockApp
                     break;
                 }
                 case "Visor":
-                    // A bright bar sweeps back and forth with a fading trail, like a scanner.
+                    // A bright core with a fading trail that follows the pointer along the case.
                     AddBase(245);
+                    _follow = new double[6];
+                    for (int i = 0; i < _follow.Length; i++) _follow[i] = 0.5;
                     for (int i = 0; i < 6; i++)
                     {
                         var lg = Along();
@@ -653,24 +674,29 @@ namespace DockApp
                 }
                 case "Visor":
                 {
+                    // The core chases the pointer; with the pointer away it drifts gently around the middle.
+                    // Each trail piece chases the one ahead of it, so the trail stretches out when the core moves fast.
                     double bar = Math.Max(0.06, 0.14 / Math.Sqrt(_amount));
+                    bool live = _pointer.HasValue;
+                    double target = live ? _pointer.Value : 0.5 + 0.3 * Math.Sin(t * 0.55);
+                    _follow[0] += (target - _follow[0]) * (1.0 - Math.Exp(-dt * (live ? 7.0 : 2.0)));
+                    for (int i = 1; i < _follow.Length; i++)
+                        _follow[i] += (_follow[i - 1] - _follow[i]) * (1.0 - Math.Exp(-dt * 11.0));
                     for (int i = 0; i < _rects.Count; i++)
                     {
-                        double tt = t - i * 0.07;
-                        double u = 0.5 - 0.5 * Math.Cos(tt * 1.25);
-                        double center = -bar / 2 + (1 + bar) * u;
-                        _rects[i].Rect = R(center - bar / 2, center + bar / 2, 0, 1);
-                        // Each pass takes the next color; the trail fades behind the head.
-                        WpfColor c = Cyc(Math.Floor(tt * 1.25 / Math.PI) / _cols.Length);
+                        double center = _follow[i];
+                        double size = bar * (i == 0 ? 1.0 : 1.0 + 0.15 * i);
+                        _rects[i].Rect = R(center - size / 2, center + size / 2, 0, 1);
+                        // The color follows the core's place along the case through the chosen colors.
+                        WpfColor c = Pal(center);
                         var lg = (LinearGradientBrush)_drawings[i].Brush;
-                        double a = 230 * Math.Pow(0.58, i);
+                        double a = (live ? 245 : 200) * Math.Pow(0.55, i);
                         lg.GradientStops[0].Color = A(c, (byte)0);
-                        lg.GradientStops[1].Color = A(i == 0 ? Lighter(c, 0.25) : c, a);
+                        lg.GradientStops[1].Color = A(i == 0 ? Lighter(c, 0.3) : c, a);
                         lg.GradientStops[2].Color = A(c, (byte)0);
                     }
                     break;
-                }
-                case "Comet":
+                }                case "Comet":
                     for (int j = 0; j < _ellipses.Count; j++)
                     {
                         var info = _info[j];
