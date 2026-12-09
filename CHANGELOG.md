@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.6 (2026-12-09)
+
+- Four calm case animations with their own look: lava lamp, rain on glass, calm sea and falling leaves.
+- Four calm ready-made looks: Peach lamp, Rainy café, Mint sea and Autumn.
+- Shortcuts can be dragged to reorder on a locked dock too. Moving the dock and dragging an icon off to remove it still need it unlocked.
+- While an update is waiting, a small icon at the top right of the Studio opens the update window again. A Docklet left running checks once a day.
+
 ## 0.2.5 (2026-12-09)
 
 - Another check that automatic updates work. No other changes from 0.2.4.
