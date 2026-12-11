@@ -117,6 +117,7 @@ namespace DockApp
             { "Parça miktarı", new[] { "Amount of pieces", "Anzahl der Teile", "Cantidad de piezas" } },
             { "Ters yönde akış", new[] { "Run the other way", "Andersherum laufen", "Sentido inverso" } },
             { "Hazır paletler", new[] { "Ready palettes", "Fertige Paletten", "Paletas listas" } },
+            { "Tutup sürükleyerek Dock'u taşı", new[] { "Hold and drag to move the dock", "Halten und ziehen, um das Dock zu verschieben", "Mantén y arrastra para mover el Dock" } },
             { "Simge adları", new[] { "Shortcut names", "Verknüpfungsnamen", "Nombres de accesos" } },
             { "Ad hiç gösterilmez.", new[] { "Names are never shown.", "Namen werden nie angezeigt.", "Los nombres nunca se muestran." } },
             { "Fareyle üstüne gelince ad yanda çıkar.", new[] { "The name appears beside the icon you point at.", "Der Name erscheint neben dem Symbol unter dem Mauszeiger.", "El nombre aparece junto al icono al pasar el ratón." } },

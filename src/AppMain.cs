@@ -1848,6 +1848,18 @@ namespace DockApp
                 win.ScrollSpringForTest(new[] { 120, 120 }, 0.05, 1.0 / 90.0, out end, out over, out at100);
                 if (Math.Abs(end + 2.0) > 1e-9 || over > 0.05) throw new InvalidOperationException("Scrolling the other way ends at " + end);
             }
+            // The move handle is there on an unlocked dock and gone on a locked one.
+            {
+                bool wasLocked = profile.Locked;
+                profile.Locked = false;
+                win.ApplyProfileAndRebuild(false);
+                if (!win.MoveGripShownForTest) throw new InvalidOperationException("Move handle missing on an unlocked dock.");
+                profile.Locked = true;
+                win.ApplyProfileAndRebuild(false);
+                if (win.MoveGripShownForTest) throw new InvalidOperationException("Move handle shown on a locked dock.");
+                profile.Locked = wasLocked;
+                win.ApplyProfileAndRebuild(false);
+            }
             // Shortcut names: always on puts one name under every icon and makes room for it; off and default add none.
             {
                 double crossBefore = profile.IsVertical ? win.ActualWidth : win.ActualHeight;

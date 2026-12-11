@@ -73,6 +73,11 @@ namespace DockApp
         private TextBlock _emptyHint;
 
         private Border _startResizeGrip;
+        /// <summary>Small handle on the case edge that moves the dock. Clear cases let clicks fall through their
+        /// empty parts, so this gives a spot that always catches the pointer.</summary>
+        private Border _moveGrip;
+        private Border _movePill;
+        internal bool MoveGripShownForTest { get { return _moveGrip != null && _moveGrip.Visibility == Visibility.Visible; } }
         private Border _startResizePill;
         private Border _endResizeGrip;
         private Border _endResizePill;
@@ -633,6 +638,28 @@ namespace DockApp
             _shellContainer.Children.Add(_floatingTitleBadge);
             _shellContainer.Children.Add(_startResizeGrip);
             _shellContainer.Children.Add(_endResizeGrip);
+            _movePill = new Border { CornerRadius = new CornerRadius(2), Opacity = 0.0, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                Background = new SolidColorBrush(WpfColor.FromArgb(235, 255, 255, 255)), IsHitTestVisible = false };
+            _moveGrip = new Border
+            {
+                // Nearly invisible but not fully clear, so Windows hands the click to the dock.
+                Background = new SolidColorBrush(WpfColor.FromArgb(2, 0, 0, 0)),
+                CornerRadius = new CornerRadius(6),
+                Child = _movePill,
+                Cursor = Cursors.SizeAll,
+                ToolTip = Localization.Text("Tutup sürükleyerek Dock'u taşı")
+            };
+            _moveGrip.MouseEnter += (s, e) => { if (!Profile.Locked) _movePill.Opacity = 0.95; };
+            _moveGrip.MouseLeave += (s, e) => { _movePill.Opacity = IsMouseOver && !Profile.Locked ? 0.45 : 0.0; };
+            _moveGrip.MouseLeftButtonDown += (s, e) =>
+            {
+                if (Profile.Locked) return;
+                OnShellMouseLeftButtonDown(s, e);
+                _pressedItemIndex = -1; // a press here always moves the dock, never an icon
+            };
+            MouseEnter += (s, e) => { if (!Profile.Locked && _movePill.Opacity < 0.45) _movePill.Opacity = 0.45; };
+            MouseLeave += (s, e) => { if (!_draggingWindow) _movePill.Opacity = 0.0; };
+            _shellContainer.Children.Add(_moveGrip);
 
             _outerRoot.Children.Add(_shellContainer);
             Content = _outerRoot;
@@ -1091,6 +1118,14 @@ namespace DockApp
                 _endResizeGrip.Cursor = Profile.Locked ? Cursors.Arrow : Cursors.SizeNS;
                 _endResizePill.Width = 22;
                 _endResizePill.Height = 3;
+
+                // Along the side away from the screen edge, in the middle.
+                _moveGrip.Width = 12;
+                _moveGrip.Height = 56;
+                _moveGrip.HorizontalAlignment = IsDockedOnRightOrBottom() ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+                _moveGrip.VerticalAlignment = VerticalAlignment.Center;
+                _movePill.Width = 3.5;
+                _movePill.Height = 30;
             }
             else
             {
@@ -1117,7 +1152,16 @@ namespace DockApp
                 _endResizeGrip.Cursor = Profile.Locked ? Cursors.Arrow : Cursors.SizeWE;
                 _endResizePill.Width = 3;
                 _endResizePill.Height = 22;
+
+                // Along the edge away from the screen edge, in the middle.
+                _moveGrip.Width = 56;
+                _moveGrip.Height = 12;
+                _moveGrip.HorizontalAlignment = HorizontalAlignment.Center;
+                _moveGrip.VerticalAlignment = IsDockedOnRightOrBottom() ? VerticalAlignment.Top : VerticalAlignment.Bottom;
+                _movePill.Width = 30;
+                _movePill.Height = 3.5;
             }
+            _moveGrip.Visibility = Profile.Locked ? Visibility.Collapsed : Visibility.Visible;
 
             _shellContainer.Width = shellW;
             _shellContainer.Height = shellH;
