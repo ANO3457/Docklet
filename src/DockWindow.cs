@@ -3965,8 +3965,15 @@ namespace DockApp
         {
             if (index < 0 || index >= Profile.Items.Count) return;
             var item = Profile.Items[index];
-            var dlg = new OpenFileDialog { Title = Localization.Text("Yeni hedef dosyayı seç"), DereferenceLinks = false };
-            if (dlg.ShowDialog(owner) == true && !ReplaceTarget(item, dlg.FileName))
+            // A folder (no extension) is picked as a folder: the dialog takes the folder it is showing.
+            bool folder = string.IsNullOrEmpty(IOPath.GetExtension(item.Path ?? ""));
+            const string folderPick = "-";
+            var dlg = folder
+                ? new OpenFileDialog { Title = Localization.Text("Klasörün yeni yerini aç ve Aç'a bas"), CheckFileExists = false, ValidateNames = false, FileName = folderPick }
+                : new OpenFileDialog { Title = Localization.Text("Yeni hedef dosyayı seç"), DereferenceLinks = false };
+            if (dlg.ShowDialog(owner) != true) return;
+            string chosen = folder && IOPath.GetFileName(dlg.FileName) == folderPick ? IOPath.GetDirectoryName(dlg.FileName) : dlg.FileName;
+            if (!ReplaceTarget(item, chosen))
                 MessageBox.Show(owner, Localization.Text("Bu hedef eklenemedi veya zaten Dock’ta."), AppIdentity.Name);
         }
 
@@ -4047,6 +4054,9 @@ namespace DockApp
                 TriggerShockwave(_slotVisuals[index].LastCenterAxis / tv);
             }
             var item = Profile.Items[index];
+            // Moved or renamed since it was added: follow it to the new place first.
+            if (IOPath.IsPathRooted(item.Path) && !File.Exists(item.Path) && !Directory.Exists(item.Path) && FollowMovedItems())
+                RebuildVisuals();
             if (IOPath.IsPathRooted(item.Path) && !File.Exists(item.Path) && !Directory.Exists(item.Path))
             {
                 if (MessageBox.Show(this, item.Name + "\n" + Localization.Text("Hedef bulunamadı. Yeni bir dosya seçmek ister misin?"),

@@ -116,6 +116,7 @@ namespace DockApp
             { "Kasa sabit dolgusuyla kalır.", new[] { "The case keeps its still fill.", "Das Gehäuse behält seine ruhige Füllung.", "La carcasa mantiene su relleno fijo." } },
             { "Parça miktarı", new[] { "Amount of pieces", "Anzahl der Teile", "Cantidad de piezas" } },
             { "Ters yönde akış", new[] { "Run the other way", "Andersherum laufen", "Sentido inverso" } },
+            { "Klasörün yeni yerini aç ve Aç'a bas", new[] { "Open the folder's new place and press Open", "Neuen Ort des Ordners öffnen und auf Öffnen klicken", "Abre la nueva ubicación de la carpeta y pulsa Abrir" } },
             { "Hazır paletler", new[] { "Ready palettes", "Fertige Paletten", "Paletas listas" } },
             { "Tutup sürükleyerek Dock'u taşı", new[] { "Hold and drag to move the dock", "Halten und ziehen, um das Dock zu verschieben", "Mantén y arrastra para mover el Dock" } },
             { "Simge adları", new[] { "Shortcut names", "Verknüpfungsnamen", "Nombres de accesos" } },
