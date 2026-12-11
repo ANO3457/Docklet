@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The update check no longer trusts a 10-minute-old answer: it asks GitHub whether anything changed (ETag), so a release published a moment ago is seen on the next start. Restarts within one minute reuse the last answer.
+- Opening the Studio also checks for an update and shows the update window again if one is waiting.
+
 ## 0.2.11 (2026-12-11)
 
 - A search box at the top of the Studio side bar finds a setting on any page; picking a result opens the page and makes the setting glow.

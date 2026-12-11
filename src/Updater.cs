@@ -121,33 +121,88 @@ namespace DockApp
             if (AvailableChanged != null) AvailableChanged();
         }
 
-        /// <summary>Where the last answer from GitHub is kept, so turning Docklet off and on with the shortcut
-        /// many times in a row does not ask GitHub every time.</summary>
+        /// <summary>The last answer from GitHub and its tag (ETag). Each check asks GitHub "changed since this?"; an
+        /// unchanged answer is tiny and does not count against GitHub's limit, so checking on every start is fine and a
+        /// new release is seen at once.</summary>
         private static string CheckCache { get { return Path.Combine(Path.GetTempPath(), "Docklet-latest-release.json"); } }
-        private static readonly TimeSpan CacheFor = TimeSpan.FromMinutes(10);
+        private static string CheckCacheTag { get { return CheckCache + ".etag"; } }
 
-        /// <summary>The latest release, from the recent saved answer when there is one, else from GitHub.</summary>
+        /// <summary>The latest release from GitHub, reusing the saved answer when GitHub says it has not changed.</summary>
         private static Release LatestRelease()
         {
+            string cached = null, tag = null;
             try
             {
-                var info = new FileInfo(CheckCache);
-                if (info.Exists && DateTime.UtcNow - info.LastWriteTimeUtc < CacheFor)
-                    return ParseRelease(File.ReadAllText(CheckCache, Encoding.UTF8));
+                if (File.Exists(CheckCache) && File.Exists(CheckCacheTag))
+                {
+                    cached = File.ReadAllText(CheckCache, Encoding.UTF8);
+                    tag = File.ReadAllText(CheckCacheTag).Trim();
+                }
             }
-            catch { }
-            using (var wc = MakeClient())
+            catch { cached = null; tag = null; }
+            // Turned off and on many times within a minute: the answer from a moment ago is still good.
+            try { if (cached != null && DateTime.UtcNow - File.GetLastWriteTimeUtc(CheckCacheTag) < TimeSpan.FromMinutes(1)) return ParseRelease(cached); } catch { }
+            var request = (HttpWebRequest)WebRequest.Create(LatestUrl);
+            ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; // TLS 1.2
+            request.UserAgent = "Docklet-Updater";
+            request.Accept = "application/vnd.github+json";
+            request.Timeout = 15000;
+            if (!string.IsNullOrEmpty(tag) && cached != null) request.Headers[HttpRequestHeader.IfNoneMatch] = tag;
+            try
             {
-                wc.Headers[HttpRequestHeader.Accept] = "application/vnd.github+json";
-                wc.Encoding = Encoding.UTF8;
-                string json = wc.DownloadString(new Uri(LatestUrl));
-                try { File.WriteAllText(CheckCache, json, Encoding.UTF8); } catch { }
-                return ParseRelease(json);
+                using (var response = (HttpWebResponse)request.GetResponse())
+                using (var reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8))
+                {
+                    string json = reader.ReadToEnd();
+                    try
+                    {
+                        File.WriteAllText(CheckCache, json, Encoding.UTF8);
+                        File.WriteAllText(CheckCacheTag, response.Headers[HttpResponseHeader.ETag] ?? "");
+                    }
+                    catch { }
+                    return ParseRelease(json);
+                }
+            }
+            catch (WebException ex)
+            {
+                var r = ex.Response as HttpWebResponse;
+                if (r != null && r.StatusCode == HttpStatusCode.NotModified && cached != null)
+                {
+                    try { File.SetLastWriteTimeUtc(CheckCacheTag, DateTime.UtcNow); } catch { }
+                    return ParseRelease(cached);
+                }
+                throw;
             }
         }
 
-        /// <summary>Checks right after start (also when the shortcut turns Docklet back on) and then once a day;
-        /// the window opens once per new version found in a run.</summary>
+        /// <summary>Asks GitHub in the background; shows the update window when a newer release is found and this run
+        /// has not shown it yet, or always when <paramref name="showAgain"/> (opening the Studio).</summary>
+        internal static void CheckNow(bool showAgain)
+        {
+            if (_manager == null || Application.Current == null) return;
+            var manager = _manager;
+            var dispatcher = Application.Current.Dispatcher;
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                Release r = null;
+                try
+                {
+                    CleanStaging();
+                    r = LatestRelease();
+                }
+                catch { return; } // Offline or GitHub unreachable: try again later.
+                if (r == null || !IsNewer(r.Version, Current)) return;
+                dispatcher.BeginInvoke(new Action(() =>
+                {
+                    bool fresh = Available == null || Available.Version != r.Version;
+                    Available = r;
+                    if (AvailableChanged != null) AvailableChanged();
+                    if (fresh || showAgain) ShowPrompt(manager, r);
+                }));
+            });
+        }
+
+        /// <summary>Checks right after start (also when the shortcut turns Docklet back on) and then once a day.</summary>
         internal static void CheckSoon(DockManager manager)
         {
             _manager = manager;
@@ -155,29 +210,10 @@ namespace DockApp
             timer.Tick += (s, e) =>
             {
                 timer.Interval = TimeSpan.FromHours(24);
-                var dispatcher = Application.Current.Dispatcher;
-                ThreadPool.QueueUserWorkItem(_ =>
-                {
-                    Release r = null;
-                    try
-                    {
-                        CleanStaging();
-                        r = LatestRelease();
-                    }
-                    catch { return; } // Offline or GitHub unreachable: try again next start.
-                    if (r == null || !IsNewer(r.Version, Current)) return;
-                    dispatcher.BeginInvoke(new Action(() =>
-                    {
-                        bool fresh = Available == null || Available.Version != r.Version;
-                        Available = r;
-                        if (AvailableChanged != null) AvailableChanged();
-                        if (fresh) ShowPrompt(manager, r);
-                    }));
-                });
+                CheckNow(false);
             };
             timer.Start();
         }
-
         private static string StagingRoot { get { return Path.Combine(Path.GetTempPath(), "DockletUpdate"); } }
 
         /// <summary>Removes what an earlier update left in the temp folder.</summary>

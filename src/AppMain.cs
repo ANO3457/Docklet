@@ -284,6 +284,8 @@ namespace DockApp
                 _settingsWindow = new SettingsWindow(this, dockId);
                 _settingsWindow.Closed += (s, e) => _settingsWindow = null;
                 _settingsWindow.Show();
+                // Opening the Studio also looks for an update (and shows it again if one is waiting).
+                Updater.CheckNow(true);
             }
             else
             {
