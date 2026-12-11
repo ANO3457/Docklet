@@ -63,6 +63,8 @@ namespace DockApp
         public bool AuraAffectFrame { get; set; }
         public bool AuraAffectIcons { get; set; }
         public double OpacityPercent { get; set; }
+        // Store the resting wheel position in slots so it is independent of icon size and DPI.
+        public int WheelPosition { get; set; }
         public int VisibleSlots { get; set; }
         public double TrackLengthPx { get; set; }
         public int IconSize { get; set; }

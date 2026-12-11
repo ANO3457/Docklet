@@ -764,6 +764,7 @@ namespace DockApp
             { "Docklet teması|*.docklet-theme;*.dock-theme", new[] { "Docklet theme|*.docklet-theme;*.dock-theme", "Docklet-Design|*.docklet-theme;*.dock-theme", "Tema de Docklet|*.docklet-theme;*.dock-theme" } },
             { "Tema dosyası geçersiz.", new[] { "The theme file is not valid.", "Die Designdatei ist ungültig.", "El archivo de tema no es válido." } },
             { "Bu tema Docklet'in daha yeni bir sürümüyle yapılmış.", new[] { "This theme was made with a newer version of Docklet.", "Dieses Design stammt aus einer neueren Docklet-Version.", "Este tema se creó con una versión más reciente de Docklet." } },
+            { "Dosya konumunu aç", new[] { "Open file location", "Dateispeicherort öffnen", "Abrir ubicación del archivo" } },
             { "Simgeyi değiştir", new[] { "Change icon", "Symbol ändern", "Cambiar icono" } },
             { "Varsayılan simgeye dön", new[] { "Use default icon", "Standardsymbol verwenden", "Usar icono predeterminado" } },
             { "Yeni simge seç", new[] { "Choose a new icon", "Neues Symbol wählen", "Elige un icono nuevo" } },

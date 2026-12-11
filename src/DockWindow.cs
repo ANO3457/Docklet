@@ -323,6 +323,11 @@ namespace DockApp
             BuildTooltipWindow();
             BuildPersistentShell();
             ApplyProfileAndRebuild(false);
+            if (CanRotateWheel() && Profile.WheelPosition != 0)
+            {
+                _scrollPos = _snapTarget = (Profile.WheelPosition % Profile.Items.Count) * SlotStep;
+                LayoutWheel(true, 0.016);
+            }
 
             SourceInitialized += (s, e) =>
             {
@@ -2507,15 +2512,54 @@ namespace DockApp
             return _windowPreview.IsOpen;
         }
 
-        private List<StudioMenuEntry> BuildStudioMenuEntries(int itemIdx)
+        internal static string FileLocationFor(string shortcutPath)
+        {
+            if (string.IsNullOrWhiteSpace(shortcutPath)) return null;
+            string path = shortcutPath.Trim().Trim('"');
+            if (Directory.Exists(path)) return IOPath.GetFullPath(path);
+            if (!File.Exists(path)) return null;
+            if (path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+            {
+                string target = RunningApps.ResolveLink(path);
+                if (File.Exists(target) || Directory.Exists(target)) path = target;
+            }
+            // URL shortcuts and broken .lnk files can still be revealed as files in Explorer.
+            return IOPath.GetFullPath(path);
+        }
+
+        private void OpenFileLocation(string location)
+        {
+            try
+            {
+                if (Directory.Exists(location))
+                    Process.Start(new ProcessStartInfo { FileName = location, UseShellExecute = true });
+                else if (File.Exists(location))
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = IOPath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"),
+                        Arguments = "/select,\"" + location + "\"",
+                        UseShellExecute = false
+                    });
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, Localization.Text("Başlatılamadı: ") + location + "\n" + ex.Message,
+                    AppIdentity.Name, MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        internal List<StudioMenuEntry> BuildStudioMenuEntries(int itemIdx)
         {
             var list = new List<StudioMenuEntry>();
 
             if (itemIdx >= 0 && itemIdx < Profile.Items.Count)
             {
-                string itemTitle = Profile.Items[itemIdx].Name;
-                list.Add(new StudioMenuEntry { Text = Localization.Text("▶ Başlat: ") + itemTitle, IsBold = true, CloseOnClick = true, OnClick = () => LaunchItem(itemIdx) });
-                var contents = FolderContents(Profile.Items[itemIdx].Path, 20);
+                DockItem item = Profile.Items[itemIdx];
+                list.Add(new StudioMenuEntry { Text = Localization.Text("▶ Başlat: ") + item.Name, IsBold = true, CloseOnClick = true, OnClick = () => LaunchItem(itemIdx) });
+                string location = FileLocationFor(item.Path);
+                if (location != null)
+                    list.Add(new StudioMenuEntry { Text = Localization.Text("Dosya konumunu aç"), CloseOnClick = true, OnClick = () => OpenFileLocation(location) });
+                var contents = FolderContents(item.Path, 20);
                 if (contents.Count > 0)
                 {
                     var folderChildren = new List<StudioMenuEntry>();
@@ -3365,16 +3409,10 @@ namespace DockApp
         /// <summary>Seconds since the last wheel input; the scroll target snaps to a whole slot once input stops.</summary>
         private double _wheelIdle = 1.0;
 
-        /// <summary>
-        /// Moves the scroll target by a wheel delta. A mouse notch (120) is one slot; a touchpad's small deltas move
-        /// a matching fraction, and the target settles on a whole slot once the wheel rests. The icons follow the
-        /// target with a spring (see <see cref="StepScrollSpring"/>), so fast notches blend into one glide.
-        /// </summary>
-        internal bool ScrollByWheel(int delta)
+        private bool CanRotateWheel()
         {
             int n = Profile.Items.Count;
-            if (n <= 1 || delta == 0) return false;
-
+            if (n <= 1) return false;
             var theme = _cachedTheme ?? ThemePalette.Get(Profile.Theme);
             string eff = _cachedEffectKey ?? ResolveActiveEffect(theme);
             double trackView = Profile.IsVertical ? _wheelCanvas.Height : _wheelCanvas.Width;
@@ -3382,12 +3420,30 @@ namespace DockApp
                           || string.Equals(eff, "Hybrid3DWave", StringComparison.OrdinalIgnoreCase)
                           || string.Equals(eff, "Hybrid3DFloat", StringComparison.OrdinalIgnoreCase);
 
-            // In 3D Wheel / Hybrid modes, allow spinning even when items fit so any icon can be rotated into the big center focus!
-            if (!is3DWheel && n * SlotStep <= trackView + 2.0) return false;
+            // 3D wheels can turn even when all shortcuts fit.
+            return is3DWheel || n * SlotStep > trackView + 2.0;
+        }
 
+        /// <summary>
+        /// Moves the scroll target by a wheel delta. A mouse notch (120) is one slot; a touchpad's small deltas move
+        /// a matching fraction, and the target settles on a whole slot once the wheel rests. The icons follow the
+        /// target with a spring (see <see cref="StepScrollSpring"/>), so fast notches blend into one glide.
+        /// </summary>
+        internal bool ScrollByWheel(int delta)
+        {
+            if (delta == 0 || !CanRotateWheel()) return false;
             AdvanceWheelTarget(delta);
+            // Save the same whole slot the spring will stop at, even if the app closes during the glide.
+            int count = Profile.Items.Count;
+            int position = (int)(Math.Round(_snapTarget / SlotStep) % count);
+            if (position < 0) position += count;
+            if (position != Profile.WheelPosition)
+            {
+                Profile.WheelPosition = position;
+                _manager.SaveWheelSoon();
+            }
             WakeRenderLoop();
-            if (Math.Abs(delta) >= 120) TriggerShockwave(0.5);
+            if (delta <= -120 || delta >= 120) TriggerShockwave(0.5);
             return true;
         }
 
@@ -4786,6 +4842,12 @@ namespace DockApp
         }
 
         internal bool SlotHiddenForTest(int index) { return index >= 0 && index < _slotVisuals.Count && _slotVisuals[index].SlotHost.Opacity < 0.05; }
+
+        internal string WheelOrderForTest()
+        {
+            return string.Join(",", Enumerable.Range(0, _slotVisuals.Count)
+                .OrderBy(i => _slotVisuals[i].LastCenterAxis).Select(i => Profile.Items[i].Name));
+        }
 
         internal double IconRevealForTest(int index) { return index >= 0 && index < _slotVisuals.Count ? _slotVisuals[index].Reveal : -1.0; }
 

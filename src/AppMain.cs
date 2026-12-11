@@ -126,6 +126,8 @@ namespace DockApp
 
         public void Start(string testLanguage = null)
         {
+            wheelSaveTimer.Tick += (s, e) => SaveAll();
+            Application.Current.SessionEnding += OnSessionEnding;
             Config = ConfigStore.Load();
             if (testLanguage != null) Config.Language = testLanguage;
             Localization.Use(Config.Language);
@@ -244,10 +246,25 @@ namespace DockApp
             return _windows.TryGetValue(id, out w) ? w : null;
         }
 
+        private readonly System.Windows.Threading.DispatcherTimer wheelSaveTimer =
+            new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+
+        internal void SaveWheelSoon()
+        {
+            wheelSaveTimer.Stop();
+            wheelSaveTimer.Start();
+        }
+
+        private void OnSessionEnding(object sender, SessionEndingCancelEventArgs e)
+        {
+            if (wheelSaveTimer.IsEnabled) SaveAll();
+        }
+
         internal bool SaveFailed { get; private set; }
 
         public void SaveAll()
         {
+            wheelSaveTimer.Stop();
             SaveFailed = !ConfigStore.Save(Config);
             if (_settingsWindow != null) _settingsWindow.UpdateSaveStatus();
         }
@@ -1127,6 +1144,7 @@ namespace DockApp
             VerifyGameList(win);
             VerifyCustomIcon(win, first);
             VerifyThemeFile();
+            VerifyWheelRestart();
             VerifyRunningDots(win, first);
             if (_settingsWindow != null && _settingsWindow.ThemeCardCountForTest != ThemePalette.All.Count())
                 throw new InvalidOperationException("The theme gallery does not show every theme.");
@@ -1641,6 +1659,46 @@ namespace DockApp
             }
         }
 
+        private void VerifyWheelRestart()
+        {
+            var profile = new DockProfile { IsVertical = true, EffectMode = "Barrel3D" };
+            string dir = Path.GetDirectoryName(ConfigStore.ConfigPath);
+            foreach (string name in new[] { "Steam", "Discord", "Epic" })
+                profile.Items.Add(new DockItem { Name = name, Path = Path.Combine(dir, name + ".exe") });
+            Config.Docks.Add(profile);
+            try
+            {
+                var before = new DockWindow(profile, this);
+                try
+                {
+                    if (before.WheelOrderForTest() != "Epic,Steam,Discord")
+                        throw new InvalidOperationException("Unexpected initial wheel order: " + before.WheelOrderForTest());
+                    if (!before.ScrollByWheel(-120)) throw new InvalidOperationException("Three visible icons did not rotate.");
+                    before.ForceSettleAndCheckSleepForTest();
+                    if (before.WheelOrderForTest() != "Steam,Discord,Epic")
+                        throw new InvalidOperationException("Unexpected rotated wheel order: " + before.WheelOrderForTest());
+
+                    var frame = new System.Windows.Threading.DispatcherFrame();
+                    var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(650) };
+                    timer.Tick += (s, e) => { timer.Stop(); frame.Continue = false; };
+                    timer.Start();
+                    System.Windows.Threading.Dispatcher.PushFrame(frame);
+                }
+                finally { before.Close(); }
+                var loaded = ConfigStore.Load().Docks.Single(d => d.Id == profile.Id);
+                var after = new DockWindow(loaded, this);
+                try
+                {
+                    if (after.WheelOrderForTest() != "Steam,Discord,Epic")
+                        throw new InvalidOperationException("Wheel rotation was lost when the dock was recreated.");
+                    if (string.Join(",", loaded.Items.Select(item => item.Name)) != "Steam,Discord,Epic")
+                        throw new InvalidOperationException("Wheel rotation modified the shortcut list.");
+                }
+                finally { after.Close(); }
+            }
+            finally { Config.Docks.Remove(profile); SaveAll(); }
+        }
+
         private static void VerifyRunningDots(DockWindow win, DockProfile profile)
         {
             // Name rules: exe paths and resolved .lnk targets match; folders, blanks and broken links never do.
@@ -1653,12 +1711,26 @@ namespace DockApp
             string lnk = Path.Combine(dir, "Notes.lnk");
             dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true));
             dynamic link = shell.CreateShortcut(lnk);
-            link.TargetPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "notepad.exe");
+            string notepad = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "notepad.exe");
+            link.TargetPath = notepad;
             link.Save();
             System.Runtime.InteropServices.Marshal.ReleaseComObject(link);
             System.Runtime.InteropServices.Marshal.ReleaseComObject(shell);
             if (RunningApps.ProcessNameFor(new DockItem { Path = lnk }) != "notepad")
                 throw new InvalidOperationException("A shortcut file was not resolved to its program.");
+
+            if (!string.Equals(DockWindow.FileLocationFor(lnk), notepad, StringComparison.OrdinalIgnoreCase)
+                || DockWindow.FileLocationFor(dir) != Path.GetFullPath(dir)
+                || DockWindow.FileLocationFor("shell:AppsFolder\\unknown") != null)
+                throw new InvalidOperationException("Explorer location resolution is incorrect.");
+            profile.Items.Add(new DockItem { Name = "Location test", Path = lnk });
+            try
+            {
+                var entries = win.BuildStudioMenuEntries(profile.Items.Count - 1);
+                if (!entries.Any(entry => entry.Text == Localization.Text("Dosya konumunu aç") && entry.OnClick != null))
+                    throw new InvalidOperationException("A file shortcut has no Open file location action.");
+            }
+            finally { profile.Items.RemoveAt(profile.Items.Count - 1); }
 
             // Dots follow the running set and the switch.
             var names = new HashSet<string> { "notepad", "cmd" };
@@ -1999,6 +2071,7 @@ namespace DockApp
             if (SaveFailed) { OpenSettings(null); return; }
             Microsoft.Win32.SystemEvents.SessionSwitch -= OnSessionSwitch;
             _exiting = true;
+            Application.Current.SessionEnding -= OnSessionEnding;
             if (closeListener) ToggleShortcut.StopListener();
             gameTimer.Stop();
 

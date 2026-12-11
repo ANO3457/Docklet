@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.7 (2026-12-11)
+
+- Open the file location from a shortcut's right-click menu. Windows shortcuts reveal their target when it exists.
+- Restore each dock's wheel position on restart, including when Docklet closes while the wheel is still moving.
+
 ## 0.2.6 (2026-12-09)
 
 - Four calm case animations with their own look: lava lamp, rain on glass, calm sea and falling leaves.
