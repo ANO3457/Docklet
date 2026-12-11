@@ -207,6 +207,8 @@ namespace DockApp
             bmp = ExtractHighResIcon(SystemItems.IsShowDesktop(path) ? Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory) : path);
             if (bmp != null && path.StartsWith(StartApps.Prefix, StringComparison.OrdinalIgnoreCase))
                 bmp = AddContrastToDarkGlyph(bmp);
+            // A folder the shell could not draw (cloud folder not on this PC yet, odd rights) still gets the folder picture.
+            if ((bmp == null || !DockWindow.HasVisiblePixels(bmp)) && Directory.Exists(path)) bmp = ExtractHighResIcon(path, true);
             if (bmp != null) bmp = CenterVisibleContent(bmp);
             _cache[key] = bmp;
             return bmp;
@@ -354,6 +356,12 @@ namespace DockApp
 
         private static BitmapSource ExtractHighResIcon(string path)
         {
+            return ExtractHighResIcon(path, false);
+        }
+
+        /// <summary>With <paramref name="plainFolder"/>, the standard folder picture is used instead of reading the folder.</summary>
+        private static BitmapSource ExtractHighResIcon(string path, bool plainFolder)
+        {
             try
             {
                 if (path.EndsWith(".url", StringComparison.OrdinalIgnoreCase) && File.Exists(path))
@@ -363,7 +371,9 @@ namespace DockApp
                 }
 
                 var shfi = new SHFILEINFO();
-                IntPtr res = GetShellIconIndex(path, ref shfi);
+                IntPtr res = plainFolder
+                    ? SHGetFileInfo(path, 0x10, ref shfi, (uint)Marshal.SizeOf(shfi), SHGFI_SYSICONINDEX | 0x10)
+                    : GetShellIconIndex(path, ref shfi);
                 if (res != IntPtr.Zero)
                 {
                     Guid iid = new Guid("46EB5926-582E-4017-9FDF-E8998DAA0950");
@@ -412,7 +422,7 @@ namespace DockApp
                 }
 
                 shfi = new SHFILEINFO();
-                SHGetFileInfo(path, 0, ref shfi, (uint)Marshal.SizeOf(shfi), SHGFI_ICON | SHGFI_LARGEICON);
+                SHGetFileInfo(path, plainFolder ? 0x10u : 0u, ref shfi, (uint)Marshal.SizeOf(shfi), SHGFI_ICON | SHGFI_LARGEICON | (plainFolder ? 0x10u : 0u));
                 if (shfi.hIcon != IntPtr.Zero)
                 {
                     try

@@ -3874,6 +3874,18 @@ namespace DockApp
                         if (AddPath(f)) added = true;
                     }
                 }
+                // Folders on the desktop come too, but not hidden or system ones.
+                foreach (var folder in Directory.GetDirectories(d))
+                {
+                    try
+                    {
+                        var attr = new DirectoryInfo(folder).Attributes;
+                        if ((attr & (FileAttributes.Hidden | FileAttributes.System)) != 0) continue;
+                    }
+                    catch (IOException) { continue; }
+                    catch (UnauthorizedAccessException) { continue; }
+                    if (AddPath(folder)) added = true;
+                }
             }
             if (added)
             {

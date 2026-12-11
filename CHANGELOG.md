@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Import from desktop also brings the folders on the desktop, not only shortcuts and programs.
+- A folder whose picture the shell cannot give (for example a cloud folder) shows the standard folder icon instead of an empty spot.
 - The move handle sits just outside the case in the theme's text color, so it never covers an icon.
 - Random looks no longer pick the light mode that hides the whole dock, icons too, while the pointer is away.
 - Docklet checks for updates two seconds after it starts (also after the on/off shortcut) and reuses GitHub's answer for ten minutes.

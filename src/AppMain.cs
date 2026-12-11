@@ -1858,6 +1858,14 @@ namespace DockApp
             // Dropping a shortcut on an icon adds it next to that icon instead of opening it with that program.
             int before = profile.Items.Count;
             win.DropOnSlotForTest(new[] { lnk }, 0);
+            string folderForIcon = Path.Combine(Path.GetTempPath(), "Docklet icon test folder " + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folderForIcon);
+            try
+            {
+                var folderIcon = NativeIcons.GetCachedIcon(folderForIcon);
+                if (folderIcon == null || !DockWindow.HasVisiblePixels(folderIcon)) throw new InvalidOperationException("A folder has no visible icon.");
+            }
+            finally { Directory.Delete(folderForIcon); }
             if (profile.Items.Count != before + 1 || !string.Equals(profile.Items[1].Path, lnk, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("A shortcut dropped on an icon was not added next to it.");
             string why;
