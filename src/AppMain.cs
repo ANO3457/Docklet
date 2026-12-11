@@ -1520,6 +1520,20 @@ namespace DockApp
                         win.ShellAnimationTimeForTest(3.0);
                         SaveVisual(win, Path.Combine(outDir, "anim-" + (vertical ? "v-" : "h-") + anim + "-" + strength + ".png"));
                     }
+            // Names always shown under the icons, on both kinds of dock.
+            foreach (bool vertical in new[] { false, true })
+            {
+                first.IsVertical = vertical;
+                first.ShellAnimation = "Sea";
+                first.ShellAnimIntensity = 60;
+                first.NameLabels = "Always";
+                win.ApplyProfileAndRebuild(false);
+                win.CenterOnPrimaryScreen();
+                win.SimulateHover(-1);
+                win.ShellAnimationTimeForTest(3.0);
+                SaveVisual(win, Path.Combine(outDir, "names-" + (vertical ? "v" : "h") + ".png"));
+            }
+            first.NameLabels = null;
             first.ShellAnimation = "Off";
             first.ShellAnimIntensity = 40;
             first.IsVertical = false;
@@ -1823,6 +1837,19 @@ namespace DockApp
                 if (Math.Abs(end) > 1e-9) throw new InvalidOperationException("A tiny touchpad step did not return to its slot: " + end);
                 win.ScrollSpringForTest(new[] { 120, 120 }, 0.05, 1.0 / 90.0, out end, out over, out at100);
                 if (Math.Abs(end + 2.0) > 1e-9 || over > 0.05) throw new InvalidOperationException("Scrolling the other way ends at " + end);
+            }
+            // Shortcut names: always on puts one name under every icon and makes room for it; off and default add none.
+            {
+                double crossBefore = profile.IsVertical ? win.ActualWidth : win.ActualHeight;
+                profile.NameLabels = "Always";
+                win.RebuildVisuals();
+                if (win.NameLabelCountForTest != profile.Items.Count) throw new InvalidOperationException("Names missing under icons.");
+                profile.NameLabels = "Off";
+                win.RebuildVisuals();
+                if (win.NameLabelCountForTest != 0) throw new InvalidOperationException("Names shown while switched off.");
+                profile.NameLabels = null;
+                win.RebuildVisuals();
+                if (win.NameLabelCountForTest != 0) throw new InvalidOperationException("Default mode put names under icons.");
             }
             // Dragging an icon off the dock removes it, but only while the dock is unlocked and only past the threshold.
             int beforeOff = profile.Items.Count;

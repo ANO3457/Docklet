@@ -50,6 +50,7 @@ namespace DockApp
         private ChoiceField _frameChoice;
         private ChoiceField _themeChoice;
         private ChoiceField _shapeChoice;
+        private ChoiceField _labelChoice;
         private ChoiceField _backdropChoice;
         private ChoiceField _shellFillChoice;
         private TextBlock _shellAnimSectionValue, _shellAnimHeaderDetail;
@@ -773,6 +774,11 @@ namespace DockApp
                 new Choice("Soft", Localization.Text("Hafif yuvarlak")), new Choice("Squircle", Localization.Text("Yumuşak kare")),
                 new Choice("Pebble", Localization.Text("Çakıl taşı")), new Choice("Circle", Localization.Text("Yuvarlak"))
             }, key => ApplyChoice(p => p.IconShape = key));
+            _labelChoice = new ChoiceField(Localization.Text("Simge adları"), LabelSample, new[] {
+                new Choice("Off", Localization.Text("Kapalı"), Localization.Text("Ad hiç gösterilmez.")),
+                new Choice("Hover", Localization.Text("Varsayılan"), Localization.Text("Fareyle üstüne gelince ad yanda çıkar.")),
+                new Choice("Always", Localization.Text("Sürekli açık"), Localization.Text("Her simgenin altında adı yazar."))
+            }, key => ApplyChoice(p => p.NameLabels = key == "Hover" ? null : key));
             _backdropChoice = new ChoiceField(Localization.Text("Simge arka planı"), SurfaceSample, new[] {
                 new Choice("None", Localization.Text("Raf (kutusuz)")), new Choice("Auto", Localization.Text("Koyu")), new Choice("TintedGlass", Localization.Text("Tema renginde cam")), new Choice("Frosted", Localization.Text("Açık buzlu cam")), new Choice("Transparent", Localization.Text("Şeffaf")),
                 new Choice("AccentFill", Localization.Text("Vurgu rengi")), new Choice("Outline", Localization.Text("Yalnız çizgi")), new Choice("Pearl", Localization.Text("İnci beyazı"))
@@ -824,6 +830,7 @@ namespace DockApp
             stack.Children.Add(BuildShellAnimPicker());
             stack.Children.Add(MakeSectionTitle(Localization.Text("Simge kutusu"), ""));
             stack.Children.Add(_shapeChoice.Root);
+            stack.Children.Add(_labelChoice.Root);
             stack.Children.Add(_backdropChoice.Root);
 
             stack.Children.Add(new Border { Height = 14 });
@@ -2328,6 +2335,24 @@ namespace DockApp
             return tile;
         }
 
+        private static FrameworkElement LabelSample(string key)
+        {
+            var g = new Grid { Width = 25, Height = 25 };
+            g.Children.Add(SampleTile(key == "Always" ? 15 : 17, key == "Always" ? 15 : 17, 4, BgCardSel, Accent));
+            if (key == "Always")
+            {
+                ((FrameworkElement)g.Children[0]).VerticalAlignment = VerticalAlignment.Top;
+                g.Children.Add(new Border { Height = 4, Width = 17, CornerRadius = new CornerRadius(2), Background = Accent, VerticalAlignment = VerticalAlignment.Bottom });
+            }
+            else if (key == "Hover")
+            {
+                ((FrameworkElement)g.Children[0]).HorizontalAlignment = HorizontalAlignment.Left;
+                g.Children.Add(new Border { Height = 7, Width = 9, CornerRadius = new CornerRadius(2), Background = Accent, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top });
+            }
+            else g.Opacity = 0.55;
+            return g;
+        }
+
         private static FrameworkElement ShapeSample(string key)
         {
             double radius = key == "Circle" ? 13 : key == "Sharp" ? 0 : key == "Squircle" ? 7 : key == "Soft" ? 4.5 : key == "Pebble" ? 10 : 4;
@@ -3428,6 +3453,7 @@ namespace DockApp
             _themeChoice.Select(p.Theme, ThemePalette.Get(p.Theme).Key);
             MarkThemeCard(p.Theme);
             _shapeChoice.Select(p.IconShape, "Auto");
+            _labelChoice.Select(string.IsNullOrEmpty(p.NameLabels) ? "Hover" : p.NameLabels, "Hover");
             _shellFillChoice.Select(p.ShellFillMode, "Theme");
             RefreshShellAnimColors(p);
             _backdropChoice.Select(p.CardBackdropMode, "Auto");

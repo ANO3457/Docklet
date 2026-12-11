@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Shortcut names setting per dock: Off hides them, Default shows the name beside the icon you point at, Always on writes each name under its icon.
+
 ## 0.2.8 (2026-12-11)
 
 - Preserve Turkish and other Unicode characters in the update notice.

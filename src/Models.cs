@@ -75,6 +75,8 @@ namespace DockApp
         public List<string> IconRimColors { get; set; } // 1 to 7 customizable color stops for icon perimeter animations!
         public bool AlwaysOnTop { get; set; }
         public bool Locked { get; set; }
+        /// <summary>Shortcut names: "Off" never, "Hover" (default, also null) in a bubble beside the pointed icon, "Always" under every icon.</summary>
+        public string NameLabels { get; set; }
         public bool SnapToEdges { get; set; }
         public bool ShowTitle { get; set; }
         public bool ShowIndicator { get; set; }

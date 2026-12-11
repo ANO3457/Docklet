@@ -195,6 +195,7 @@ namespace DockApp
         {
             public Grid SlotHost;
             public Grid VisualRoot;
+            public Border NameLabel;
             public ScaleTransform Scale;
             public TranslateTransform Translate;
             public Border NeonRing;
@@ -239,7 +240,13 @@ namespace DockApp
             public int LastZ;
         }
 
-        private double SlotStep { get { return Profile.IconSize + Math.Max(10.0, Math.Min(15.0, Profile.IconSize * 0.42)); } }
+        private double SlotStep { get { return Profile.IconSize + Math.Max(10.0, Math.Min(15.0, Profile.IconSize * 0.42)) + (Profile.IsVertical ? NameLabelSpace : 0.0); } }
+        private bool NamesAlways { get { return string.Equals(Profile.NameLabels, "Always", StringComparison.OrdinalIgnoreCase); } }
+        private bool NamesOff { get { return string.Equals(Profile.NameLabels, "Off", StringComparison.OrdinalIgnoreCase); } }
+        private double NameLabelFont { get { return Math.Max(9.5, Math.Min(12.0, Profile.IconSize * 0.2)); } }
+        /// <summary>Room under each icon for its name when names are always shown.</summary>
+        private double NameLabelSpace { get { return NamesAlways ? Math.Ceiling(NameLabelFont * 1.45) + (Profile.IsVertical ? 0.0 : 6.0) : 0.0; } }
+        internal int NameLabelCountForTest { get { return _slotVisuals.Count(s => s.NameLabel != null); } }
         /// <summary>Tile-less look: icons without boxes or rounded clipping, with a soft shadow.</summary>
         private bool IsShelfBackdrop { get { return string.Equals(Profile.CardBackdropMode, "None", StringComparison.OrdinalIgnoreCase); } }
 
@@ -296,7 +303,7 @@ namespace DockApp
             }
         }
 
-        private double ShelfCross { get { return Math.Ceiling((Profile.IconSize + 8.0) * 1.21 + 11.0); } }
+        private double ShelfCross { get { return Math.Ceiling((Profile.IconSize + 8.0) * 1.21 + 11.0) + (Profile.IsVertical ? 0.0 : NameLabelSpace); } }
 
         public DockWindow(DockProfile profile, DockManager manager)
         {
@@ -2385,6 +2392,7 @@ namespace DockApp
             }
             _tipPending = false;
             _tipCandidate = -1;
+            if (NamesOff) { HideTooltip(); return; }
             string targetName = Profile.Items[itemIndex].Name;
             bool needMeasure = (_lastTipItemIndex != itemIndex) || (_tooltipText.Text != targetName) || !_tooltipWindow.IsVisible;
             bool justShown = false;
@@ -4405,12 +4413,42 @@ namespace DockApp
                 slotHost.Children.Add(visualRoot);
                 slotHost.Children.Add(runningDot);
                 slotHost.Children.Add(indicator);
+                Border nameLabel = null;
+                if (NamesAlways)
+                {
+                    // The icon keeps the upper part of the cell and its name sits in the room left under it.
+                    double room = NameLabelSpace;
+                    visualRoot.Height = cellH - room;
+                    visualRoot.VerticalAlignment = VerticalAlignment.Top;
+                    // A soft dark pill instead of a text shadow keeps the name readable on any case without a live effect.
+                    nameLabel = new Border
+                    {
+                        Background = new SolidColorBrush(WpfColor.FromArgb(105, 0, 0, 0)),
+                        CornerRadius = new CornerRadius(NameLabelFont),
+                        Padding = new Thickness(5, 0, 5, 1),
+                        MaxWidth = Math.Max(20.0, cellW - 4.0),
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Bottom,
+                        Margin = new Thickness(0, 0, 0, Profile.IsVertical ? 2.0 : 8.0), // clear of the running-app dot at the edge
+                        IsHitTestVisible = false,
+                        Child = new TextBlock
+                        {
+                            Text = Profile.Items[i].Name,
+                            FontSize = NameLabelFont,
+                            Foreground = new SolidColorBrush(WpfColor.FromRgb(245, 245, 248)),
+                            TextTrimming = TextTrimming.CharacterEllipsis,
+                            TextAlignment = TextAlignment.Center
+                        }
+                    };
+                    slotHost.Children.Add(nameLabel);
+                }
 
                 _wheelCanvas.Children.Add(slotHost);
                 _slotVisuals.Add(new SlotVisual
                 {
                     SlotHost = slotHost,
                     VisualRoot = visualRoot,
+                    NameLabel = nameLabel,
                     Scale = scale,
                     Translate = translate,
                     NeonRing = neonRing,
