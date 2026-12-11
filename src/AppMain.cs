@@ -266,6 +266,8 @@ namespace DockApp
         {
             wheelSaveTimer.Stop();
             SaveFailed = !ConfigStore.Save(Config);
+            // Stop following folders and files that left every dock.
+            if (!SaveFailed) PathTracker.Prune(Config.Docks.SelectMany(d => d.Items).Select(i => i.Path));
             if (_settingsWindow != null) _settingsWindow.UpdateSaveStatus();
         }
 
@@ -1881,7 +1883,10 @@ namespace DockApp
                 if (!string.Equals(movedItem.Path, afterMove, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException("A moved folder was not followed: " + movedItem.Path);
                 if (movedItem.Name != "Projeler 2") throw new InvalidOperationException("A moved folder kept its old name: " + movedItem.Name);
+                int followersBefore = Directory.GetFiles(PathTracker.Folder, "*.lnk").Length;
                 profile.Items.RemoveAt(profile.Items.Count - 1);
+                if (PathTracker.Prune(profile.Items.Select(it => it.Path)) < 1 || Directory.GetFiles(PathTracker.Folder, "*.lnk").Length >= followersBefore)
+                    throw new InvalidOperationException("The follower of a removed folder was left behind.");
                 win.RebuildVisuals();
             }
             finally { try { Directory.Delete(movedRoot, true); } catch (IOException) { } }

@@ -18,7 +18,7 @@ namespace DockApp
 
         internal static string Folder
         {
-            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Docklet", "tracking"); }
+            get { return Path.Combine(Path.GetDirectoryName(ConfigStore.ConfigPath), "tracking"); }
         }
 
         private static string LinkFor(string path)
@@ -55,6 +55,29 @@ namespace DockApp
                 finally { Marshal.ReleaseComObject(sl); }
             }
             catch (Exception) { } // Following is a help, never a reason to fail adding an item.
+        }
+
+        /// <summary>
+        /// Deletes the followers of folders and files that are no longer on any dock (an item removed, a dock deleted),
+        /// so nothing piles up. Returns how many were deleted.
+        /// </summary>
+        internal static int Prune(IEnumerable<string> pathsInUse)
+        {
+            int removed = 0;
+            try
+            {
+                if (!Directory.Exists(Folder)) return 0;
+                var keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var p in pathsInUse)
+                    if (!string.IsNullOrWhiteSpace(p)) keep.Add(Path.GetFileName(LinkFor(p)));
+                foreach (var link in Directory.GetFiles(Folder, "*.lnk"))
+                {
+                    if (keep.Contains(Path.GetFileName(link))) continue;
+                    try { File.Delete(link); removed++; } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                }
+            }
+            catch (Exception) { }
+            return removed;
         }
 
         /// <summary>The new place of a followed folder or file that is gone from <paramref name="oldPath"/>, or null.</summary>
