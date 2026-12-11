@@ -124,11 +124,14 @@ namespace DockApp
         /// <summary>The last answer from GitHub and its tag (ETag). Each check asks GitHub "changed since this?"; an
         /// unchanged answer is tiny and does not count against GitHub's limit, so checking on every start is fine and a
         /// new release is seen at once.</summary>
-        private static string CheckCache { get { return Path.Combine(Path.GetTempPath(), "Docklet-latest-release.json"); } }
+        private static string CheckCache { get { return Path.Combine(CacheDirForTest ?? Path.GetTempPath(), "Docklet-latest-release.json"); } }
+        internal static string CacheDirForTest;
+        /// <summary>How the last check got its answer: "github", "unchanged" (GitHub said nothing changed) or "recent".</summary>
+        internal static string LastAnswerSource;
         private static string CheckCacheTag { get { return CheckCache + ".etag"; } }
 
         /// <summary>The latest release from GitHub, reusing the saved answer when GitHub says it has not changed.</summary>
-        private static Release LatestRelease()
+        internal static Release LatestRelease()
         {
             string cached = null, tag = null;
             try
@@ -141,9 +144,9 @@ namespace DockApp
             }
             catch { cached = null; tag = null; }
             // Turned off and on many times within a minute: the answer from a moment ago is still good.
-            try { if (cached != null && DateTime.UtcNow - File.GetLastWriteTimeUtc(CheckCacheTag) < TimeSpan.FromMinutes(1)) return ParseRelease(cached); } catch { }
-            var request = (HttpWebRequest)WebRequest.Create(LatestUrl);
+            try { if (cached != null && DateTime.UtcNow - File.GetLastWriteTimeUtc(CheckCacheTag) < TimeSpan.FromMinutes(1)) { LastAnswerSource = "recent"; return ParseRelease(cached); } } catch { }
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; // TLS 1.2
+            var request = (HttpWebRequest)WebRequest.Create(LatestUrl);
             request.UserAgent = "Docklet-Updater";
             request.Accept = "application/vnd.github+json";
             request.Timeout = 15000;
@@ -160,6 +163,7 @@ namespace DockApp
                         File.WriteAllText(CheckCacheTag, response.Headers[HttpResponseHeader.ETag] ?? "");
                     }
                     catch { }
+                    LastAnswerSource = "github";
                     return ParseRelease(json);
                 }
             }
@@ -169,6 +173,7 @@ namespace DockApp
                 if (r != null && r.StatusCode == HttpStatusCode.NotModified && cached != null)
                 {
                     try { File.SetLastWriteTimeUtc(CheckCacheTag, DateTime.UtcNow); } catch { }
+                    LastAnswerSource = "unchanged";
                     return ParseRelease(cached);
                 }
                 throw;

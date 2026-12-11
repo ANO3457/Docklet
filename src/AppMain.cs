@@ -2327,6 +2327,26 @@ namespace DockApp
             NativeIcons.EnablePerMonitorDpi();
 
             if (args == null) args = new string[0];
+            // --checkupdate <dir>: asks GitHub three times the way a start does (new, again at once, later) using its
+            // own saved answer in <dir>, and writes what each step saw. Touches no running Docklet.
+            if (args.Length >= 2 && string.Equals(args[0], "--checkupdate", StringComparison.OrdinalIgnoreCase))
+            {
+                Updater.CacheDirForTest = Path.GetFullPath(args[1]);
+                Directory.CreateDirectory(Updater.CacheDirForTest);
+                var lines = new List<string>();
+                try
+                {
+                    foreach (var f in Directory.GetFiles(Updater.CacheDirForTest, "Docklet-latest-release.json*")) File.Delete(f);
+                    var a1 = Updater.LatestRelease(); lines.Add("first: " + Updater.LastAnswerSource + " " + a1.Version);
+                    var a2 = Updater.LatestRelease(); lines.Add("again at once: " + Updater.LastAnswerSource + " " + a2.Version);
+                    foreach (var f in Directory.GetFiles(Updater.CacheDirForTest, "*.etag")) File.SetLastWriteTimeUtc(f, DateTime.UtcNow.AddMinutes(-5));
+                    var a3 = Updater.LatestRelease(); lines.Add("five minutes later: " + Updater.LastAnswerSource + " " + a3.Version);
+                    lines.Add("newer than 0.2.10: " + Updater.IsNewer(a3.Version, new Version(0, 2, 10, 0)));
+                }
+                catch (Exception ex) { lines.Add("error: " + ex.Message); }
+                File.WriteAllLines(Path.Combine(Updater.CacheDirForTest, "result.txt"), lines);
+                return;
+            }
             if (args.Length >= 3 && string.Equals(args[0], "--apply-update", StringComparison.OrdinalIgnoreCase))
             {
                 int oldPid;
