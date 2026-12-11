@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.11 (2026-12-11)
 
 - A search box at the top of the Studio side bar finds a setting on any page; picking a result opens the page and makes the setting glow.
 - The Theme section header is a card like the other settings: current theme, its note and an arrow.
