@@ -77,6 +77,18 @@ namespace DockApp
         /// empty parts, so this gives a spot that always catches the pointer.</summary>
         private Border _moveGrip;
         private Border _movePill;
+        private const double MoveGripDepth = 14.0;
+        /// <summary>True when the move handle sits fully outside the case, so it can never cover an icon.</summary>
+        internal bool MoveGripOutsideCaseForTest
+        {
+            get
+            {
+                UpdateLayout();
+                var r = _moveGrip.TransformToAncestor(_shellContainer).TransformBounds(new Rect(0, 0, _moveGrip.ActualWidth, _moveGrip.ActualHeight));
+                var shell = new Rect(0, 0, _shellContainer.ActualWidth, _shellContainer.ActualHeight);
+                return _moveGrip.ActualWidth > 0 && !r.IntersectsWith(new Rect(shell.X + 0.5, shell.Y + 0.5, shell.Width - 1, shell.Height - 1));
+            }
+        }
         internal bool MoveGripShownForTest { get { return _moveGrip != null && _moveGrip.Visibility == Visibility.Visible; } }
         private Border _startResizePill;
         private Border _endResizeGrip;
@@ -311,6 +323,53 @@ namespace DockApp
             {
                 return null;
             }
+        }
+
+        /// <summary>
+        /// Names of shortcuts whose picture does not show on screen: the dock is drawn with and without the icon
+        /// pictures, and an icon whose area barely changes is hidden by something or drawn empty. Only icons fully
+        /// inside the dock count (a turning wheel can hold some out of view).
+        /// </summary>
+        internal List<string> HiddenIconsForTest()
+        {
+            UpdateLayout();
+            Dispatcher.Invoke(new Action(() => { }), System.Windows.Threading.DispatcherPriority.Render);
+            int w = (int)Math.Ceiling(ActualWidth), h = (int)Math.Ceiling(ActualHeight);
+            var hidden = new List<string>();
+            if (w <= 0 || h <= 0 || _slotVisuals.Count == 0) return hidden;
+            Func<byte[]> shot = () =>
+            {
+                var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
+                rtb.Render(this);
+                var px = new byte[w * h * 4];
+                rtb.CopyPixels(px, w * 4, 0);
+                return px;
+            };
+            var on = shot();
+            var old = _slotVisuals.Select(s => s.Img.Opacity).ToList();
+            foreach (var s in _slotVisuals) s.Img.Opacity = 0;
+            var off = shot();
+            for (int i = 0; i < _slotVisuals.Count; i++) _slotVisuals[i].Img.Opacity = old[i];
+            for (int i = 0; i < _slotVisuals.Count; i++)
+            {
+                var img = _slotVisuals[i].Img;
+                if (!img.IsVisible || img.ActualWidth <= 0) continue;
+                double pad = Math.Max(0.0, -img.Margin.Left);
+                Rect r;
+                try { r = img.TransformToAncestor(this).TransformBounds(new Rect(pad, pad, img.ActualWidth - 2 * pad, img.ActualHeight - 2 * pad)); }
+                catch (InvalidOperationException) { continue; }
+                if (r.Left < 0 || r.Top < 0 || r.Right > w || r.Bottom > h) continue;
+                int x0 = (int)r.Left, y0 = (int)r.Top, x1 = (int)r.Right, y1 = (int)r.Bottom, changed = 0, area = 0;
+                for (int y = y0; y < y1; y++)
+                    for (int x = x0; x < x1; x++)
+                    {
+                        int k = (y * w + x) * 4;
+                        area++;
+                        if (Math.Abs(on[k] - off[k]) + Math.Abs(on[k + 1] - off[k + 1]) + Math.Abs(on[k + 2] - off[k + 2]) > 40) changed++;
+                    }
+                if (area > 0 && changed < area * 0.08) hidden.Add(Profile.Items[i].Name);
+            }
+            return hidden;
         }
 
         /// <summary>True when the middle of a baked icon has any visible pixel.</summary>
@@ -1136,13 +1195,18 @@ namespace DockApp
                 _endResizePill.Width = 22;
                 _endResizePill.Height = 3;
 
-                // Along the side away from the screen edge, in the middle.
-                _moveGrip.Width = 12;
+                // Just outside the case, on the side away from the screen edge, in the middle: never over an icon.
+                bool atRight = IsDockedOnRightOrBottom();
+                _moveGrip.Width = MoveGripDepth;
                 _moveGrip.Height = 56;
-                _moveGrip.HorizontalAlignment = IsDockedOnRightOrBottom() ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+                _moveGrip.HorizontalAlignment = atRight ? HorizontalAlignment.Left : HorizontalAlignment.Right;
                 _moveGrip.VerticalAlignment = VerticalAlignment.Center;
-                _movePill.Width = 3.5;
-                _movePill.Height = 30;
+                _moveGrip.Margin = atRight ? new Thickness(-MoveGripDepth - 1, 0, 0, 0) : new Thickness(0, 0, -MoveGripDepth - 1, 0);
+                _movePill.Width = 4;
+                _movePill.Height = 32;
+                _movePill.HorizontalAlignment = atRight ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+                _movePill.VerticalAlignment = VerticalAlignment.Center;
+                _movePill.Margin = atRight ? new Thickness(0, 0, 3, 0) : new Thickness(3, 0, 0, 0);
             }
             else
             {
@@ -1170,15 +1234,25 @@ namespace DockApp
                 _endResizePill.Width = 3;
                 _endResizePill.Height = 22;
 
-                // Along the edge away from the screen edge, in the middle.
+                // Just outside the case, on the side away from the screen edge, in the middle: never over an icon.
+                bool atBottom = IsDockedOnRightOrBottom();
                 _moveGrip.Width = 56;
-                _moveGrip.Height = 12;
+                _moveGrip.Height = MoveGripDepth;
                 _moveGrip.HorizontalAlignment = HorizontalAlignment.Center;
-                _moveGrip.VerticalAlignment = IsDockedOnRightOrBottom() ? VerticalAlignment.Top : VerticalAlignment.Bottom;
-                _movePill.Width = 30;
-                _movePill.Height = 3.5;
+                _moveGrip.VerticalAlignment = atBottom ? VerticalAlignment.Top : VerticalAlignment.Bottom;
+                _moveGrip.Margin = atBottom ? new Thickness(0, -MoveGripDepth - 1, 0, 0) : new Thickness(0, 0, 0, -MoveGripDepth - 1);
+                _movePill.Width = 32;
+                _movePill.Height = 4;
+                _movePill.HorizontalAlignment = HorizontalAlignment.Center;
+                _movePill.VerticalAlignment = atBottom ? VerticalAlignment.Bottom : VerticalAlignment.Top;
+                _movePill.Margin = atBottom ? new Thickness(0, 0, 0, 3) : new Thickness(0, 3, 0, 0);
             }
             _moveGrip.Visibility = Profile.Locked ? Visibility.Collapsed : Visibility.Visible;
+            // The handle takes the theme's text color, so it reads on light and dark cases alike.
+            var gripTheme = ThemePalette.Get(Profile.Theme);
+            _movePill.Background = new SolidColorBrush(WpfColor.FromArgb(230, gripTheme.TextColor.R, gripTheme.TextColor.G, gripTheme.TextColor.B));
+            _movePill.BorderBrush = new SolidColorBrush(WpfColor.FromArgb(90, 0, 0, 0));
+            _movePill.BorderThickness = new Thickness(0.6);
 
             _shellContainer.Width = shellW;
             _shellContainer.Height = shellH;

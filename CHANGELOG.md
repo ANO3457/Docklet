@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- The move handle sits just outside the case in the theme's text color, so it never covers an icon.
+- Random looks no longer pick the light mode that hides the whole dock, icons too, while the pointer is away.
+- Docklet checks for updates two seconds after it starts (also after the on/off shortcut) and reuses GitHub's answer for ten minutes.
+- A shelf icon whose shadowed picture comes out empty is drawn live instead of vanishing.
+
 ## 0.2.9 (2026-12-11)
 
 - Shortcut names setting per dock: Off hides them, Default shows the name beside the icon you point at, Always on writes each name under its icon.

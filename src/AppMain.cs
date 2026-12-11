@@ -1378,6 +1378,73 @@ namespace DockApp
             clip("case", p => { p.ShellAnimation = "Aurora"; p.AuraColors = new List<string> { "LaserCyan", "HotPink", "#7C3AED" }; }, 3.2, t => { });
         }
 
+        /// <summary>
+        /// Checks that every shortcut picture shows on screen in every look: each icon background with each case fill,
+        /// every theme, frame and case animation on a clear case, and every ready-made look, in both directions.
+        /// Writes one line per problem to <paramref name="outFile"/>; the run fails when any icon is hidden.
+        /// </summary>
+        public void RunIconCheck(string outFile)
+        {
+            var first = Config.Docks.First();
+            var win = GetWindow(first.Id);
+            string sysDir = Environment.GetFolderPath(Environment.SpecialFolder.System);
+            string winDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            var paths = new List<string> { Path.Combine(winDir, "explorer.exe"), Path.Combine(sysDir, "notepad.exe"), Path.Combine(sysDir, "cmd.exe"),
+                Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory) };
+            // Shortcuts people really add: Start menu links, desktop links and web/game links.
+            Func<string, string, IEnumerable<string>> some = (dir, pattern) =>
+            {
+                try { return Directory.Exists(dir) ? Directory.EnumerateFiles(dir, pattern, SearchOption.AllDirectories).Take(2).ToList() : new List<string>(); }
+                catch (Exception) { return new List<string>(); }
+            };
+            paths.AddRange(some(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu), "*.lnk"));
+            paths.AddRange(some(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "*.lnk"));
+            paths.AddRange(some(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "*.url"));
+            foreach (var path in paths) win.AddPath(path);
+            first.TrackLengthPx = 0;
+            var problems = new List<string>();
+            int runs = 0;
+            Action<string> check = label =>
+            {
+                win.ApplyProfileAndRebuild(false);
+                win.CenterOnPrimaryScreen();
+                win.SimulateHover(-1);
+                win.ShellAnimationTimeForTest(1.0);
+                runs++;
+                var hidden = win.HiddenIconsForTest();
+                if (hidden.Count > 0)
+                {
+                    problems.Add(label + ": " + string.Join(", ", hidden));
+                    SaveVisual(win, Path.Combine(Path.GetDirectoryName(outFile), "hidden-" + problems.Count + ".png"));
+                }
+            };
+            string[] backdrops = { "None", "Auto", "TintedGlass", "Frosted", "Transparent", "AccentFill", "Outline", "Pearl" };
+            string[] fills = { "Theme", "Transparent", "Smoked", "Custom", "TwoTone", "Dotted", "Carbon", "Aurora", "Frost", "Blueprint", "Wallpaper" };
+            foreach (bool vertical in new[] { false, true })
+            {
+                first.IsVertical = vertical;
+                string dir = vertical ? "v " : "h ";
+                foreach (var preset in DesignPreset.All) { preset.ApplyTo(first); check(dir + "look " + preset.Key); }
+                DesignPreset.All[0].ApplyTo(first);
+                first.ShellAnimation = "Off";
+                foreach (var b in backdrops)
+                    foreach (var f in fills) { first.CardBackdropMode = b; first.ShellFillMode = f; check(dir + "icons " + b + " case " + f); }
+                first.ShellFillMode = "Transparent";
+                foreach (var b in new[] { "None", "Transparent" })
+                {
+                    first.CardBackdropMode = b;
+                    foreach (var theme in ThemePalette.All) { first.Theme = theme.Key; check(dir + "theme " + theme.Key + " icons " + b); }
+                    foreach (var fs in FrameStylePreset.All) { first.FrameStyle = fs.Key; check(dir + "frame " + fs.Key + " icons " + b); }
+                    foreach (var anim in ShellAnimator.Modes) { first.ShellAnimation = anim; check(dir + "animation " + anim + " icons " + b); }
+                    first.ShellAnimation = "Off";
+                    foreach (var rim in IconRimPreset.All) { first.IconRimMode = rim.Key; check(dir + "rim " + rim.Key + " icons " + b); }
+                    first.NameLabels = "Always"; check(dir + "names always icons " + b); first.NameLabels = null;
+                }
+            }
+            File.WriteAllLines(outFile, new[] { runs + " looks checked, " + problems.Count + " with hidden icons" }.Concat(problems));
+            if (problems.Count > 0) Environment.ExitCode = 4;
+        }
+
         public void RenderScreenshots(string outDir)
         {
             Directory.CreateDirectory(outDir);
@@ -1854,6 +1921,14 @@ namespace DockApp
                 profile.Locked = false;
                 win.ApplyProfileAndRebuild(false);
                 if (!win.MoveGripShownForTest) throw new InvalidOperationException("Move handle missing on an unlocked dock.");
+                bool wasVertical = profile.IsVertical;
+                foreach (bool v in new[] { false, true })
+                {
+                    profile.IsVertical = v;
+                    win.ApplyProfileAndRebuild(false);
+                    if (!win.MoveGripOutsideCaseForTest) throw new InvalidOperationException("Move handle sits over the case and its icons.");
+                }
+                profile.IsVertical = wasVertical;
                 profile.Locked = true;
                 win.ApplyProfileAndRebuild(false);
                 if (win.MoveGripShownForTest) throw new InvalidOperationException("Move handle shown on a locked dock.");
@@ -2224,7 +2299,9 @@ namespace DockApp
             string benchFile = benchIndex >= 0 && benchIndex + 1 < args.Length ? Path.GetFullPath(args[benchIndex + 1]) : null;
             int gifIndex = Array.FindIndex(args, a => string.Equals(a, "--gifframes", StringComparison.OrdinalIgnoreCase));
             string gifDir = gifIndex >= 0 && gifIndex + 1 < args.Length ? Path.GetFullPath(args[gifIndex + 1]) : null;
-            bool selfTest = shotDir != null || benchFile != null || gifDir != null || args.Any(a => string.Equals(a, "--selftest", StringComparison.OrdinalIgnoreCase));
+            int iconIndex = Array.FindIndex(args, a => string.Equals(a, "--iconcheck", StringComparison.OrdinalIgnoreCase));
+            string iconFile = iconIndex >= 0 && iconIndex + 1 < args.Length ? Path.GetFullPath(args[iconIndex + 1]) : null;
+            bool selfTest = iconFile != null || shotDir != null || benchFile != null || gifDir != null || args.Any(a => string.Equals(a, "--selftest", StringComparison.OrdinalIgnoreCase));
             if (selfTest)
             {
                 // Isolate selftest config so user's real %APPDATA%\Docklet\docks.json is NEVER touched!
@@ -2288,6 +2365,8 @@ namespace DockApp
                             try
                             {
                                 if (benchFile != null) { mgr.RunFpsBench(benchFile); return; }
+                                if (iconFile != null) mgr.RunIconCheck(iconFile);
+                                else
                                 if (gifDir != null) mgr.RenderGifFrames(gifDir);
                                 else if (shotDir != null) mgr.RenderScreenshots(shotDir);
                                 else mgr.RunAutomatedSmokeSuite();
