@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.2.10 (2026-12-11)
 
 - When a folder can't be found, choosing its new place picks a folder, not a file.
 - Folders and files moved or renamed after they were added are found at their new place, using Windows link tracking.
+- The follow records are deleted as soon as their item leaves every dock (item removed or dock deleted).
 - Import from desktop also brings the folders on the desktop, not only shortcuts and programs.
 - A folder whose picture the shell cannot give (for example a cloud folder) shows the standard folder icon instead of an empty spot.
 - The move handle sits just outside the case in the theme's text color, so it never covers an icon.
