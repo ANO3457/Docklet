@@ -152,9 +152,7 @@ namespace DockApp
             p.IconShape = pick(Shapes);
             p.CardBackdropMode = pick(Backdrops);
             p.EffectMode = EffectPreset.All[rnd.Next(EffectPreset.All.Length)].Key;
-            // "Fareyle uyan" hides the whole dock, icons too, while the pointer is away; a random roll must never
-            // leave someone with a dock that seems to have lost its icons.
-            var lights = AuraModePreset.All.Where(m => m.Key != "Off" && m.Key != "DockBreathe").ToArray();
+            var lights = AuraModePreset.All.Where(m => m.Key != "Off").ToArray();
             p.ReactiveMode = lights[rnd.Next(lights.Length)].Key;
             p.AuraColors = colors(rnd.Next(2, 6));
             p.ReactiveColorA = p.AuraColors[0];
