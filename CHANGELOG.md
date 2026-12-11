@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.12 (2026-12-11)
 
 - The update check no longer trusts a 10-minute-old answer: it asks GitHub whether anything changed (ETag), so a release published a moment ago is seen on the next start. Restarts within one minute reuse the last answer.
 - Opening the Studio also checks for an update and shows the update window again if one is waiting.
