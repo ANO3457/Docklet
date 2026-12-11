@@ -794,6 +794,10 @@ namespace DockApp
 
                 var source = new DockProfile { Title = "Src" };
                 DesignPreset.Randomize(source, rnd);
+                source.IconSize = 56;
+                source.TrackLengthPx = 700;
+                source.VisibleSlots = 9;
+                source.NameLabels = "Always";
                 var saved = DesignPreset.FromProfile("Benim", source);
                 var json = new System.Web.Script.Serialization.JavaScriptSerializer();
                 var cfg = new AppConfig { SavedDesigns = new List<DesignPreset> { saved } };
@@ -804,6 +808,12 @@ namespace DockApp
                 back.ApplyTo(target);
                 if (!back.Matches(target) || !DesignPreset.FromProfile("x", target).Matches(source) || target.Title != "Other" || target.ShellAnimReverse != source.ShellAnimReverse)
                     throw new InvalidOperationException("Saved look does not bring back the same design.");
+                // A saved look carries its sizes and name setting to the other dock; a ready-made look leaves them.
+                if (target.IconSize != 56 || target.TrackLengthPx != 700 || target.VisibleSlots != 9 || target.NameLabels != "Always")
+                    throw new InvalidOperationException("Saved look did not carry its sizes.");
+                DesignPreset.All[0].ApplyTo(target);
+                if (target.IconSize != 56 || target.TrackLengthPx != 700 || target.NameLabels != "Always")
+                    throw new InvalidOperationException("A ready-made look changed the dock's size.");
             }
 
             // Random twinkle colors: no jumps, every color shows up, a glow never repeats the previous one,

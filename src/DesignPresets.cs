@@ -24,6 +24,11 @@ namespace DockApp
         public string[] IconRimColors;
         public bool ShellAnimReverse;
         public string FrameCustomColor = "Auto";
+        /// <summary>Sizes a saved look carries to other docks: icon size, case length and visible slots, and the name setting.
+        /// Null for the ready-made looks (and looks saved before sizes were kept), which leave a dock's size alone.</summary>
+        public int? IconSize, VisibleSlots;
+        public double? TrackLengthPx;
+        public string NameLabels;
 
         /// <summary>Key of the look that rolls everything at random on each click.</summary>
         public const string RandomKey = "Random";
@@ -70,6 +75,13 @@ namespace DockApp
             p.IconRimMode = IconRimMode;
             p.IconRimColors = IconRimColors.ToList();
             p.IndicatorColor = IndicatorColor;
+            if (IconSize.HasValue)
+            {
+                p.IconSize = Math.Max(16, Math.Min(72, IconSize.Value));
+                if (TrackLengthPx.HasValue && TrackLengthPx.Value > 0) p.TrackLengthPx = TrackLengthPx.Value;
+                if (VisibleSlots.HasValue && VisibleSlots.Value > 0) p.VisibleSlots = VisibleSlots.Value;
+                p.NameLabels = NameLabels;
+            }
         }
 
         /// <summary>Captures a dock's current look under a name, without its shortcuts or place.</summary>
@@ -87,7 +99,8 @@ namespace DockApp
                 IconShape = p.IconShape, CardBackdropMode = p.CardBackdropMode, EffectMode = p.EffectMode, ReactiveMode = p.ReactiveMode,
                 AuraColors = copy(p.AuraColors), AuraSpeedPercent = p.AuraSpeedPercent, AuraGlowPercent = p.AuraGlowPercent,
                 OpacityPercent = p.OpacityPercent, NeonColor = p.NeonColor, IconRimMode = p.IconRimMode,
-                IconRimColors = copy(p.IconRimColors), IndicatorColor = p.IndicatorColor
+                IconRimColors = copy(p.IconRimColors), IndicatorColor = p.IndicatorColor,
+                IconSize = p.IconSize, TrackLengthPx = p.TrackLengthPx, VisibleSlots = p.VisibleSlots, NameLabels = p.NameLabels
             };
         }
 
@@ -175,7 +188,8 @@ namespace DockApp
                 p.ShellAnimation == ShellAnimation && p.IconShape == IconShape && p.CardBackdropMode == CardBackdropMode &&
                 p.EffectMode == EffectMode && p.ReactiveMode == ReactiveMode && p.IconRimMode == IconRimMode &&
                 p.AuraColors != null && p.AuraColors.SequenceEqual(AuraColors) &&
-                p.IconRimColors != null && p.IconRimColors.SequenceEqual(IconRimColors);
+                p.IconRimColors != null && p.IconRimColors.SequenceEqual(IconRimColors) &&
+                (!IconSize.HasValue || p.IconSize == IconSize.Value);
         }
 
         public static readonly DesignPreset[] All =
