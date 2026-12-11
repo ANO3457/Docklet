@@ -1144,7 +1144,6 @@ namespace DockApp
             VerifyGameList(win);
             VerifyCustomIcon(win, first);
             VerifyThemeFile();
-            VerifyWheelRestart();
             VerifyRunningDots(win, first);
             if (_settingsWindow != null && _settingsWindow.ThemeCardCountForTest != ThemePalette.All.Count())
                 throw new InvalidOperationException("The theme gallery does not show every theme.");
@@ -1266,6 +1265,10 @@ namespace DockApp
             first.FrameStyle = "ThemeDefault";
             first.EffectMode = "Hybrid3DWave";
             win.ApplyProfileAndRebuild(false);
+
+            // This test pumps the dispatcher for the persistence timer. Keep it after the
+            // other assertions so real mouse events cannot change their simulated hover state.
+            VerifyWheelRestart();
         }
 
         /// <summary>
