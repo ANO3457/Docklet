@@ -2655,6 +2655,49 @@ namespace DockApp
             return _windowPreview.IsOpen;
         }
 
+        private static readonly string[] AdminRunnable = { ".exe", ".lnk", ".bat", ".cmd", ".msc", ".ps1" };
+
+        /// <summary>Programs and shortcuts to them can be started as administrator; folders, web links and Windows places cannot.</summary>
+        internal static bool CanRunAsAdmin(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path) || SystemItems.IsShellPlace(path) || path.StartsWith(StartApps.Prefix, StringComparison.OrdinalIgnoreCase)) return false;
+            if (!File.Exists(path)) return false;
+            string ext = IOPath.GetExtension(path).ToLowerInvariant();
+            if (!AdminRunnable.Contains(ext)) return false;
+            if (ext != ".lnk") return true;
+            // A shortcut to a folder or a web page has nothing to elevate.
+            string target = RunningApps.ResolveLink(path);
+            return string.IsNullOrEmpty(target) || (!Directory.Exists(target) && AdminRunnable.Contains(IOPath.GetExtension(target).ToLowerInvariant()));
+        }
+
+        /// <summary>Starts the item with Windows' administrator prompt. Saying no to the prompt is not an error.</summary>
+        private void LaunchItemAsAdmin(int index)
+        {
+            if (index < 0 || index >= Profile.Items.Count) return;
+            var item = Profile.Items[index];
+            try
+            {
+                string file = item.Path, args = "";
+                if (IOPath.GetExtension(file).Equals(".ps1", StringComparison.OrdinalIgnoreCase))
+                {
+                    args = "-NoProfile -ExecutionPolicy Bypass -File \"" + file + "\"";
+                    file = "powershell.exe";
+                }
+                if (Profile.LaunchSound) DockSounds.PlayLaunch();
+                Process.Start(new ProcessStartInfo { FileName = file, Arguments = args, UseShellExecute = true, Verb = "runas",
+                    WorkingDirectory = IOPath.GetDirectoryName(item.Path) ?? "" });
+            }
+            catch (System.ComponentModel.Win32Exception ex)
+            {
+                if (ex.NativeErrorCode == 1223) return; // The user said no to the administrator prompt.
+                MessageBox.Show(Localization.Text("Başlatılamadı: ") + item.Name + "\n" + ex.Message, AppIdentity.Name, MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(Localization.Text("Başlatılamadı: ") + item.Name + "\n" + ex.Message, AppIdentity.Name, MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
         internal static string FileLocationFor(string shortcutPath)
         {
             if (string.IsNullOrWhiteSpace(shortcutPath)) return null;
@@ -2699,6 +2742,8 @@ namespace DockApp
             {
                 DockItem item = Profile.Items[itemIdx];
                 list.Add(new StudioMenuEntry { Text = Localization.Text("▶ Başlat: ") + item.Name, IsBold = true, CloseOnClick = true, OnClick = () => LaunchItem(itemIdx) });
+                if (CanRunAsAdmin(item.Path))
+                    list.Add(new StudioMenuEntry { Text = Localization.Text("Yönetici olarak çalıştır"), CloseOnClick = true, OnClick = () => LaunchItemAsAdmin(itemIdx) });
                 string location = FileLocationFor(item.Path);
                 if (location != null)
                     list.Add(new StudioMenuEntry { Text = Localization.Text("Dosya konumunu aç"), CloseOnClick = true, OnClick = () => OpenFileLocation(location) });

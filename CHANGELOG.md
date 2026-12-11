@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The right-click menu of a program shortcut has Run as administrator. It is not shown for folders, web links and Windows places; saying no to the Windows prompt is not an error.
+
 ## 0.2.12 (2026-12-11)
 
 - The update check no longer trusts a 10-minute-old answer: it asks GitHub whether anything changed (ETag), so a release published a moment ago is seen on the next start. Restarts within one minute reuse the last answer.

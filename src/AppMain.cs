@@ -1844,6 +1844,25 @@ namespace DockApp
             }
             finally { profile.Items.RemoveAt(profile.Items.Count - 1); }
 
+            // Programs offer "Run as administrator"; folders, web links and Windows places do not.
+            string notepadExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "notepad.exe");
+            string urlFile = Path.Combine(Path.GetTempPath(), "Docklet admin test " + Guid.NewGuid().ToString("N") + ".url");
+            File.WriteAllText(urlFile, "[InternetShortcut]\r\nURL=https://example.com\r\n");
+            try
+            {
+                if (!DockWindow.CanRunAsAdmin(notepadExe)) throw new InvalidOperationException("A program cannot be run as administrator.");
+                if (DockWindow.CanRunAsAdmin(Path.GetTempPath()) || DockWindow.CanRunAsAdmin(urlFile) || DockWindow.CanRunAsAdmin("shell:AppsFolder\\unknown") || DockWindow.CanRunAsAdmin(""))
+                    throw new InvalidOperationException("Run as administrator offered for a folder, web link or Windows place.");
+                profile.Items.Add(new DockItem { Name = "Admin test", Path = notepadExe });
+                try
+                {
+                    if (!win.BuildStudioMenuEntries(profile.Items.Count - 1).Any(entry => entry.Text == Localization.Text("Yönetici olarak çalıştır") && entry.OnClick != null))
+                        throw new InvalidOperationException("A program has no Run as administrator action.");
+                }
+                finally { profile.Items.RemoveAt(profile.Items.Count - 1); }
+            }
+            finally { File.Delete(urlFile); }
+
             // Dots follow the running set and the switch.
             var names = new HashSet<string> { "notepad", "cmd" };
             int expected = profile.Items.Count(it => names.Contains(RunningApps.ProcessNameFor(it) ?? ""));
