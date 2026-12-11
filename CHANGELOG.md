@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.9 (2026-12-11)
 
 - Shortcut names setting per dock: Off hides them, Default shows the name beside the icon you point at, Always on writes each name under its icon.
 - A look you save keeps its icon size, dock length and name setting, and brings them along when applied to another dock. Ready-made looks still leave sizes alone.
