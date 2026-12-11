@@ -295,9 +295,14 @@ namespace DockApp
             };
             editor.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             var rail = new DockPanel { Background = BgSidebar, LastChildFill = true };
+            var search = BuildSettingSearch();
+            DockPanel.SetDock(search, Dock.Top);
+            rail.Children.Add(search);
             var navigation = BuildSectionNavigation();
             DockPanel.SetDock(navigation, Dock.Top);
             rail.Children.Add(navigation);
+            DockPanel.SetDock(_searchResults, Dock.Top);
+            rail.Children.Add(_searchResults);
             rail.Children.Add(new Border { BorderThickness = new Thickness(0, 0, 1, 0), BorderBrush = BdSubtle });
             editor.Children.Add(rail);
             var workspace = BuildRightWorkspace();
@@ -656,6 +661,123 @@ namespace DockApp
             _showDockAction.Visibility = profile.IsVisible ? Visibility.Collapsed : Visibility.Visible;
         }
 
+        private TextBox _searchBox;
+        private readonly StackPanel _searchResults = new StackPanel { Margin = new Thickness(12, 0, 12, 8) };
+
+        /// <summary>A box at the top of the side bar: typing shows the settings whose text matches, on any page.</summary>
+        private UIElement BuildSettingSearch()
+        {
+            _searchBox = new TextBox
+            {
+                Background = BgCard, Foreground = FgPrimary, BorderBrush = BdSubtle, CaretBrush = FgPrimary,
+                Padding = new Thickness(28, 6, 8, 6), FontSize = 13, VerticalContentAlignment = VerticalAlignment.Center
+            };
+            System.Windows.Automation.AutomationProperties.SetName(_searchBox, Localization.Text("Ayar ara"));
+            var hint = new TextBlock
+            {
+                Text = Localization.Text("Ayar ara"), Foreground = FgSecondary, FontSize = 13, IsHitTestVisible = false,
+                Margin = new Thickness(29, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center
+            };
+            var glass = new TextBlock
+            {
+                Text = "\uE721", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 13, Foreground = Accent,
+                IsHitTestVisible = false, Margin = new Thickness(9, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center
+            };
+            _searchBox.TextChanged += (s, e) =>
+            {
+                hint.Visibility = _searchBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+                ShowSearchResults(_searchBox.Text);
+            };
+            _searchBox.KeyDown += (s, e) =>
+            {
+                if (e.Key == Key.Escape) { _searchBox.Text = ""; e.Handled = true; }
+                else if (e.Key == Key.Enter && _searchResults.Children.Count > 0)
+                {
+                    var first = _searchResults.Children[0] as Border;
+                    if (first != null && first.Tag is Action) { ((Action)first.Tag)(); e.Handled = true; }
+                }
+            };
+            var host = new Grid { Margin = new Thickness(12, 12, 12, 0) };
+            host.Children.Add(_searchBox);
+            host.Children.Add(glass);
+            host.Children.Add(hint);
+            return host;
+        }
+
+        /// <summary>Settings on every page whose text holds <paramref name="query"/>: (page, element, text).</summary>
+        internal List<Tuple<int, FrameworkElement, string>> FindSettings(string query)
+        {
+            var found = new List<Tuple<int, FrameworkElement, string>>();
+            query = (query ?? "").Trim();
+            if (query.Length < 2) return found;
+            var culture = System.Globalization.CultureInfo.CurrentCulture;
+            var seen = new HashSet<string>(StringComparer.CurrentCultureIgnoreCase);
+            for (int page = 0; page < _tabPages.Count; page++)
+            {
+                var stack = new Stack<object>();
+                stack.Push(_tabPages[page]);
+                while (stack.Count > 0)
+                {
+                    var node = stack.Pop();
+                    var tb = node as TextBlock;
+                    if (tb != null && !string.IsNullOrWhiteSpace(tb.Text) && tb.Text.Length <= 80
+                        && culture.CompareInfo.IndexOf(tb.Text, query, System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace) >= 0
+                        && seen.Add(tb.Text.Trim()))
+                        found.Add(Tuple.Create(page, (FrameworkElement)tb, tb.Text.Trim()));
+                    var dep = node as DependencyObject;
+                    if (dep == null) continue;
+                    var children = LogicalTreeHelper.GetChildren(dep).Cast<object>().ToList();
+                    for (int i = children.Count - 1; i >= 0; i--) stack.Push(children[i]);
+                }
+            }
+            return found;
+        }
+
+        private void ShowSearchResults(string query)
+        {
+            _searchResults.Children.Clear();
+            var found = FindSettings(query);
+            if ((query ?? "").Trim().Length >= 2 && found.Count == 0)
+                _searchResults.Children.Add(new TextBlock { Text = Localization.Text("Sonuç yok"), Foreground = FgSecondary, FontSize = 12, Margin = new Thickness(4, 8, 0, 0) });
+            foreach (var hit in found.Take(12))
+            {
+                var h = hit;
+                var text = new StackPanel();
+                text.Children.Add(new TextBlock { Text = h.Item3, Foreground = FgPrimary, FontSize = 12.5, TextTrimming = TextTrimming.CharacterEllipsis });
+                text.Children.Add(new TextBlock { Text = PageTitles[h.Item1], Foreground = FgSecondary, FontSize = 11 });
+                Action go = () => GoToSetting(h.Item1, h.Item2);
+                var row = new Border { Child = text, Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(0, 2, 0, 0), CornerRadius = new CornerRadius(6), Cursor = Cursors.Hand, Background = WpfBrushes.Transparent, Tag = go };
+                row.MouseEnter += (s, e) => row.Background = BgCard;
+                row.MouseLeave += (s, e) => row.Background = WpfBrushes.Transparent;
+                row.MouseLeftButtonUp += (s, e) => go();
+                _searchResults.Children.Add(row);
+            }
+        }
+
+        /// <summary>Opens the page, scrolls the setting into view and makes it glow for a moment.</summary>
+        internal void GoToSetting(int page, FrameworkElement target)
+        {
+            SwitchTab(page);
+            UpdateLayout();
+            // A choice inside a closed list is not on screen; point at the nearest part that is.
+            FrameworkElement shown = target;
+            while (shown != null && !shown.IsVisible) shown = (LogicalTreeHelper.GetParent(shown) ?? VisualTreeHelper.GetParent(shown)) as FrameworkElement;
+            if (shown == null) return;
+            shown.BringIntoView();
+            var glow = new System.Windows.Media.Effects.DropShadowEffect { Color = ((SolidColorBrush)Accent).Color, BlurRadius = 18, ShadowDepth = 0, Opacity = 1 };
+            var old = shown.Effect;
+            shown.Effect = glow;
+            var anim = new System.Windows.Media.Animation.DoubleAnimation(1, 0, TimeSpan.FromSeconds(1.6)) { BeginTime = TimeSpan.FromSeconds(0.4) };
+            anim.Completed += (s, e) => { if (shown.Effect == glow) shown.Effect = old; };
+            glow.BeginAnimation(System.Windows.Media.Effects.DropShadowEffect.OpacityProperty, anim);
+        }
+
+        internal int SearchResultCountForTest(string query)
+        {
+            _searchBox.Text = query;
+            return _searchResults.Children.OfType<Border>().Count();
+        }
+
         private StackPanel BuildSectionNavigation()
         {
             var tabs = new StackPanel { Margin = new Thickness(12, 12, 12, 4) };
@@ -921,6 +1043,8 @@ namespace DockApp
             foreach (var pair in _themeCards)
                 pair.Value.BorderBrush = string.Equals(pair.Key, resolved, StringComparison.OrdinalIgnoreCase) ? Accent : BdSubtle;
             if (_themeSectionValue != null) _themeSectionValue.Text = CleanUiText(ThemePalette.Get(key).DisplayName);
+            TextBlock themeDetail;
+            if (_sectionDetails.TryGetValue("ThemeGallery", out themeDetail)) themeDetail.Text = ThemePalette.Get(key).Tagline;
         }
 
         internal int ThemeCardCountForTest { get { return _themeCards.Count; } }
@@ -1978,32 +2102,45 @@ namespace DockApp
         {
             // A little room below, so a folded section's header never touches the card that follows it.
             var section = new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
-            var header = new Grid { Background = WpfBrushes.Transparent, Cursor = Cursors.Hand, Margin = new Thickness(0, 2, 0, 6), MinHeight = 26 };
-            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            // Drawn like the other setting cards: icon, small title, the current choice in bold, its one-line note, arrow.
+            var layout = new Grid();
+            layout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            layout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            layout.Children.Add(new TextBlock
+            {
+                Text = "\uE790", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 20, Foreground = Accent,
+                Width = 34, Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Center
+            });
+            var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            texts.Children.Add(new TextBlock { Text = title, FontSize = 12, Foreground = FgSecondary });
+            value = new TextBlock { FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = FgPrimary, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 1, 0, 1) };
+            texts.Children.Add(value);
+            var detail = new TextBlock { FontSize = 12, Foreground = FgSecondary, TextTrimming = TextTrimming.CharacterEllipsis };
+            texts.Children.Add(detail);
+            _sectionDetails[key] = detail;
+            Grid.SetColumn(texts, 1);
+            layout.Children.Add(texts);
             var chevronTurn = new RotateTransform(0);
             var chevron = new TextBlock
             {
-                Text = "", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 11, Foreground = FgSecondary,
-                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 9, 0),
+                Text = "\uE70D", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 12, Foreground = FgSecondary,
+                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 2, 0),
                 RenderTransformOrigin = new WpfPoint(0.5, 0.5), RenderTransform = chevronTurn
             };
-            var titleText = new TextBlock { Text = title, FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = FgPrimary, VerticalAlignment = VerticalAlignment.Center };
-            var titleRow = new StackPanel { Orientation = Orientation.Horizontal };
-            titleRow.Children.Add(chevron);
-            titleRow.Children.Add(titleText);
-            header.Children.Add(titleRow);
-            value = new TextBlock { FontSize = 12, Foreground = FgSecondary, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
-            Grid.SetColumn(value, 2);
-            header.Children.Add(value);
+            Grid.SetColumn(chevron, 2);
+            layout.Children.Add(chevron);
+            var header = new Button { Content = layout, Template = ChoiceField.CardTemplate, Background = BgCard, BorderBrush = BdSubtle, BorderThickness = new Thickness(1), Padding = new Thickness(14, 11, 14, 11) };
+            header.Margin = new Thickness(0, 2, 0, 8);
+            header.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            header.Cursor = Cursors.Hand;
             section.Children.Add(header);
             section.Children.Add(body);
 
             Action<bool> apply = open =>
             {
                 body.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-                chevronTurn.Angle = open ? 0 : -90;
+                chevronTurn.Angle = open ? 180 : 0;
                 header.ToolTip = open ? Localization.Text("Bölümü gizle") : Localization.Text("Bölümü göster");
             };
             var collapsed = _manager.Config.CollapsedSections;
@@ -2018,13 +2155,14 @@ namespace DockApp
             };
             _sectionToggles[key] = toggle;
             _sectionBodies[key] = body;
-            header.MouseLeftButtonUp += (s, e) => { toggle(); e.Handled = true; };
-            header.MouseEnter += (s, e) => titleText.Foreground = Accent;
-            header.MouseLeave += (s, e) => titleText.Foreground = FgPrimary;
+            header.Click += (s, e) => toggle();
+            header.MouseEnter += (s, e) => header.BorderBrush = BdActive;
+            header.MouseLeave += (s, e) => header.BorderBrush = BdSubtle;
             return section;
         }
 
         private readonly Dictionary<string, Action> _sectionToggles = new Dictionary<string, Action>();
+        private readonly Dictionary<string, TextBlock> _sectionDetails = new Dictionary<string, TextBlock>();
         private readonly Dictionary<string, UIElement> _sectionBodies = new Dictionary<string, UIElement>();
 
         internal bool SectionOpenForTest(string key) { return _sectionBodies[key].Visibility == Visibility.Visible; }

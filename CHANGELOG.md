@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- A search box at the top of the Studio side bar finds a setting on any page; picking a result opens the page and makes the setting glow.
+- The Theme section header is a card like the other settings: current theme, its note and an arrow.
+
 ## 0.2.10 (2026-12-11)
 
 - When a folder can't be found, choosing its new place picks a folder, not a file.

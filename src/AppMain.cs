@@ -1126,6 +1126,13 @@ namespace DockApp
             if (!_settingsWindow.UpdateBadgeShownForTest) throw new InvalidOperationException("Update icon missing while an update is waiting.");
             Updater.SetAvailableForTest(null);
             if (_settingsWindow.UpdateBadgeShownForTest) throw new InvalidOperationException("Update icon stayed after the update went away.");
+            // The Studio search finds a setting on another page and opens that page.
+            string namesSetting = Localization.Text("Simge adları");
+            if (_settingsWindow.SearchResultCountForTest(namesSetting.Substring(0, 6)) < 1) throw new InvalidOperationException("Search did not find the names setting.");
+            if (_settingsWindow.SearchResultCountForTest("qqzzxx") != 0) throw new InvalidOperationException("Search found a setting for nonsense.");
+            var namesHit = _settingsWindow.FindSettings(namesSetting).First();
+            _settingsWindow.GoToSetting(namesHit.Item1, namesHit.Item2);
+            _settingsWindow.SearchResultCountForTest("");
             if (_settingsWindow.IsStudioPreviewVisibleForTest)
                 throw new InvalidOperationException("A hidden dock still has a visible studio preview.");
             SetDockVisible(first.Id, true);
