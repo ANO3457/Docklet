@@ -277,6 +277,9 @@ namespace DockApp
         internal System.Windows.Media.Imaging.BitmapSource ShadowedIcon(ImageSource src, double size)
         {
             if (src == null || size <= 0) return null;
+            // A picture still loading would be baked empty; draw it live instead.
+            var bmp = src as System.Windows.Media.Imaging.BitmapSource;
+            if (bmp != null && bmp.IsDownloading) return null;
             double dpi = 1.0;
             var ps = PresentationSource.FromVisual(this);
             if (ps != null && ps.CompositionTarget != null) dpi = ps.CompositionTarget.TransformToDevice.M11;
@@ -298,6 +301,8 @@ namespace DockApp
                 int px = (int)Math.Ceiling(full * scale);
                 var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap(px, px, 96.0 * scale, 96.0 * scale, PixelFormats.Pbgra32);
                 rtb.Render(host);
+                // Some machines hand back an empty picture; then the icon would vanish, so keep the live icon.
+                if (!HasVisiblePixels(rtb)) return null;
                 rtb.Freeze();
                 lock (bySize) bySize[key] = rtb;
                 return rtb;
@@ -306,6 +311,18 @@ namespace DockApp
             {
                 return null;
             }
+        }
+
+        /// <summary>True when the middle of a baked icon has any visible pixel.</summary>
+        internal static bool HasVisiblePixels(System.Windows.Media.Imaging.BitmapSource b)
+        {
+            int w = b.PixelWidth, h = b.PixelHeight;
+            if (w <= 0 || h <= 0) return false;
+            int x0 = w / 4, y0 = h / 4, cw = Math.Max(1, w / 2), ch = Math.Max(1, h / 2);
+            var px = new byte[cw * ch * 4];
+            b.CopyPixels(new Int32Rect(x0, y0, cw, ch), px, cw * 4, 0);
+            for (int i = 3; i < px.Length; i += 4) if (px[i] > 8) return true;
+            return false;
         }
 
         private double ShelfCross { get { return Math.Ceiling((Profile.IconSize + 8.0) * 1.21 + 11.0) + (Profile.IsVertical ? 0.0 : NameLabelSpace); } }

@@ -121,11 +121,37 @@ namespace DockApp
             if (AvailableChanged != null) AvailableChanged();
         }
 
-        /// <summary>Checks a little after start and then once a day; the window opens once per new version found.</summary>
+        /// <summary>Where the last answer from GitHub is kept, so turning Docklet off and on with the shortcut
+        /// many times in a row does not ask GitHub every time.</summary>
+        private static string CheckCache { get { return Path.Combine(Path.GetTempPath(), "Docklet-latest-release.json"); } }
+        private static readonly TimeSpan CacheFor = TimeSpan.FromMinutes(10);
+
+        /// <summary>The latest release, from the recent saved answer when there is one, else from GitHub.</summary>
+        private static Release LatestRelease()
+        {
+            try
+            {
+                var info = new FileInfo(CheckCache);
+                if (info.Exists && DateTime.UtcNow - info.LastWriteTimeUtc < CacheFor)
+                    return ParseRelease(File.ReadAllText(CheckCache, Encoding.UTF8));
+            }
+            catch { }
+            using (var wc = MakeClient())
+            {
+                wc.Headers[HttpRequestHeader.Accept] = "application/vnd.github+json";
+                wc.Encoding = Encoding.UTF8;
+                string json = wc.DownloadString(new Uri(LatestUrl));
+                try { File.WriteAllText(CheckCache, json, Encoding.UTF8); } catch { }
+                return ParseRelease(json);
+            }
+        }
+
+        /// <summary>Checks right after start (also when the shortcut turns Docklet back on) and then once a day;
+        /// the window opens once per new version found in a run.</summary>
         internal static void CheckSoon(DockManager manager)
         {
             _manager = manager;
-            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
+            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
             timer.Tick += (s, e) =>
             {
                 timer.Interval = TimeSpan.FromHours(24);
@@ -136,7 +162,7 @@ namespace DockApp
                     try
                     {
                         CleanStaging();
-                        r = DownloadRelease(new Uri(LatestUrl));
+                        r = LatestRelease();
                     }
                     catch { return; } // Offline or GitHub unreachable: try again next start.
                     if (r == null || !IsNewer(r.Version, Current)) return;
