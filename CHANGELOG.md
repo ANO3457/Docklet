@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.13 (2026-12-12)
 
 - The right-click menu of a program shortcut has Run as administrator. It is not shown for folders, web links and Windows places; saying no to the Windows prompt is not an error.
 
