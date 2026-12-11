@@ -4206,8 +4206,34 @@ namespace DockApp
             return ind;
         }
 
+        /// <summary>
+        /// Points items whose folder or file was moved or renamed to the new place, and starts following the others.
+        /// Returns true when an item changed.
+        /// </summary>
+        internal bool FollowMovedItems()
+        {
+            bool changed = false;
+            foreach (var item in Profile.Items)
+            {
+                string p = item.Path;
+                if (string.IsNullOrWhiteSpace(p) || SystemItems.IsShellPlace(p) || p.StartsWith(StartApps.Prefix, StringComparison.OrdinalIgnoreCase)) continue;
+                if (Directory.Exists(p) || File.Exists(p)) { PathTracker.Remember(p); continue; }
+                string moved = PathTracker.Find(p);
+                if (moved == null) continue;
+                // Keep a name the user chose; follow the folder's new name otherwise.
+                string oldName = IOPath.GetFileNameWithoutExtension(p.TrimEnd('\\'));
+                if (string.Equals(item.Name, oldName, StringComparison.OrdinalIgnoreCase))
+                    item.Name = IOPath.GetFileNameWithoutExtension(moved.TrimEnd('\\'));
+                item.Path = moved;
+                changed = true;
+            }
+            if (changed) _manager.SaveAll();
+            return changed;
+        }
+
         public void RebuildVisuals()
         {
+            FollowMovedItems();
             _wheelCanvas.Children.Clear();
             _slotVisuals.Clear();
 

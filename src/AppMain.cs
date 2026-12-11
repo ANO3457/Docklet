@@ -1866,6 +1866,25 @@ namespace DockApp
                 if (folderIcon == null || !DockWindow.HasVisiblePixels(folderIcon)) throw new InvalidOperationException("A folder has no visible icon.");
             }
             finally { Directory.Delete(folderForIcon); }
+            // A folder moved after it was added is found at its new place.
+            string movedRoot = Path.Combine(Path.GetTempPath(), "Docklet move test " + Guid.NewGuid().ToString("N"));
+            string beforeMove = Path.Combine(movedRoot, "Projeler"), afterMove = Path.Combine(movedRoot, "sub", "Projeler 2");
+            Directory.CreateDirectory(beforeMove); Directory.CreateDirectory(Path.Combine(movedRoot, "sub"));
+            try
+            {
+                int countBefore = profile.Items.Count;
+                if (!win.AddPath(beforeMove)) throw new InvalidOperationException("Could not add the test folder.");
+                win.RebuildVisuals();
+                Directory.Move(beforeMove, afterMove);
+                win.RebuildVisuals();
+                var movedItem = profile.Items[profile.Items.Count - 1];
+                if (!string.Equals(movedItem.Path, afterMove, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("A moved folder was not followed: " + movedItem.Path);
+                if (movedItem.Name != "Projeler 2") throw new InvalidOperationException("A moved folder kept its old name: " + movedItem.Name);
+                profile.Items.RemoveAt(profile.Items.Count - 1);
+                win.RebuildVisuals();
+            }
+            finally { try { Directory.Delete(movedRoot, true); } catch (IOException) { } }
             if (profile.Items.Count != before + 1 || !string.Equals(profile.Items[1].Path, lnk, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("A shortcut dropped on an icon was not added next to it.");
             string why;

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Folders and files moved or renamed after they were added are found at their new place, using Windows link tracking.
 - Import from desktop also brings the folders on the desktop, not only shortcuts and programs.
 - A folder whose picture the shell cannot give (for example a cloud folder) shows the standard folder icon instead of an empty spot.
 - The move handle sits just outside the case in the theme's text color, so it never covers an icon.
