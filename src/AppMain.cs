@@ -726,6 +726,13 @@ namespace DockApp
                 string src = Path.Combine(root, "new"), dst = Path.Combine(root, "app");
                 try
                 {
+                    Directory.CreateDirectory(root);
+                    const string notes = "Kısayola sağ tıklayınca dosya konumunu aç. Çarkı döndürünce sıra korunur.";
+                    string response = Path.Combine(root, "release.json");
+                    File.WriteAllText(response, json.Replace("- One\\n- Two", notes), new System.Text.UTF8Encoding(false));
+                    var localized = Updater.DownloadRelease(new Uri(response));
+                    if (localized == null || localized.Notes != notes)
+                        throw new InvalidOperationException("Update: Turkish release notes failed UTF-8 round trip.");
                     Directory.CreateDirectory(src);
                     Directory.CreateDirectory(dst);
                     foreach (var f in Updater.ProgramFiles) { File.WriteAllText(Path.Combine(src, f), "new " + f); File.WriteAllText(Path.Combine(dst, f), "old " + f); }

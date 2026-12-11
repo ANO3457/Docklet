@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.8 (2026-12-11)
+
+- Preserve Turkish and other Unicode characters in the update notice.
+
 ## 0.2.7 (2026-12-11)
 
 - Open the file location from a shortcut's right-click menu. Windows shortcuts reveal their target when it exists.

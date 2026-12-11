@@ -5,6 +5,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Net;
+using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows;
@@ -91,6 +92,16 @@ namespace DockApp
             return wc;
         }
 
+        internal static Release DownloadRelease(Uri uri)
+        {
+            using (var wc = MakeClient())
+            {
+                wc.Headers[HttpRequestHeader.Accept] = "application/vnd.github+json";
+                wc.Encoding = Encoding.UTF8;
+                return ParseRelease(wc.DownloadString(uri));
+            }
+        }
+
         /// <summary>The newer release found by the last check, or null. The Studio shows an update icon while it is set.</summary>
         internal static Release Available { get; private set; }
         /// <summary>Raised on the UI thread when <see cref="Available"/> changes.</summary>
@@ -125,11 +136,7 @@ namespace DockApp
                     try
                     {
                         CleanStaging();
-                        using (var wc = MakeClient())
-                        {
-                            wc.Headers[HttpRequestHeader.Accept] = "application/vnd.github+json";
-                            r = ParseRelease(wc.DownloadString(LatestUrl));
-                        }
+                        r = DownloadRelease(new Uri(LatestUrl));
                     }
                     catch { return; } // Offline or GitHub unreachable: try again next start.
                     if (r == null || !IsNewer(r.Version, Current)) return;
