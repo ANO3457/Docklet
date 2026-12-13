@@ -4267,28 +4267,68 @@ namespace DockApp
         /// </summary>
         internal bool FollowMovedItems()
         {
+            return FollowMovedItems(true);
+        }
+
+        private readonly HashSet<string> _lookingFor = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// With <paramref name="wait"/> false (building the dock, also at sign-in) a missing item is looked for in the
+        /// background: asking Windows where it went can take a second or more, and the dock must not wait for it.
+        /// </summary>
+        internal bool FollowMovedItems(bool wait)
+        {
             bool changed = false;
             foreach (var item in Profile.Items)
             {
                 string p = item.Path;
                 if (string.IsNullOrWhiteSpace(p) || SystemItems.IsShellPlace(p) || p.StartsWith(StartApps.Prefix, StringComparison.OrdinalIgnoreCase)) continue;
                 if (Directory.Exists(p) || File.Exists(p)) { PathTracker.Remember(p); continue; }
+                if (!wait)
+                {
+                    if (!_lookingFor.Add(p)) continue;
+                    string missing = p;
+                    System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+                    {
+                        string found = PathTracker.Find(missing);
+                        Dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            _lookingFor.Remove(missing);
+                            if (found == null) return;
+                            bool any = false;
+                            foreach (var moving in Profile.Items.Where(i => string.Equals(i.Path, missing, StringComparison.OrdinalIgnoreCase)))
+                            {
+                                PointToNewPlace(moving, found);
+                                any = true;
+                            }
+                            if (!any) return;
+                            _manager.SaveAll();
+                            RebuildVisuals();
+                        }));
+                    });
+                    continue;
+                }
                 string moved = PathTracker.Find(p);
                 if (moved == null) continue;
-                // Keep a name the user chose; follow the folder's new name otherwise.
-                string oldName = IOPath.GetFileNameWithoutExtension(p.TrimEnd('\\'));
-                if (string.Equals(item.Name, oldName, StringComparison.OrdinalIgnoreCase))
-                    item.Name = IOPath.GetFileNameWithoutExtension(moved.TrimEnd('\\'));
-                item.Path = moved;
+                PointToNewPlace(item, moved);
                 changed = true;
             }
             if (changed) _manager.SaveAll();
             return changed;
         }
 
+        /// <summary>Repoints an item to where its folder or file went; a name the user chose is kept.</summary>
+        private static void PointToNewPlace(DockItem item, string moved)
+        {
+            string oldName = IOPath.GetFileNameWithoutExtension(item.Path.TrimEnd('\\'));
+            if (string.Equals(item.Name, oldName, StringComparison.OrdinalIgnoreCase))
+                item.Name = IOPath.GetFileNameWithoutExtension(moved.TrimEnd('\\'));
+            item.Path = moved;
+        }
+
         public void RebuildVisuals()
         {
-            FollowMovedItems();
+            FollowMovedItems(false);
             _wheelCanvas.Children.Clear();
             _slotVisuals.Clear();
 

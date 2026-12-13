@@ -222,8 +222,17 @@ namespace DockApp
 
         private void SpawnAllWindows()
         {
+            string timing = Environment.GetEnvironmentVariable("DOCKLET_TIMING");
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var log = new List<string>();
             foreach (var p in Config.Docks)
+            {
+                long t0 = sw.ElapsedMilliseconds;
                 CreateWindowFor(p);
+                log.Add(p.Title + " " + p.Items.Count + " items: " + (sw.ElapsedMilliseconds - t0) + " ms");
+            }
+            log.Add("process age at end: " + (DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds.ToString("0") + " ms");
+            if (!string.IsNullOrEmpty(timing)) try { File.WriteAllLines(timing, log); } catch (IOException) { }
         }
 
         private DockWindow CreateWindowFor(DockProfile p)
@@ -1906,11 +1915,24 @@ namespace DockApp
                 if (!win.AddPath(beforeMove)) throw new InvalidOperationException("Could not add the test folder.");
                 win.RebuildVisuals();
                 Directory.Move(beforeMove, afterMove);
-                win.RebuildVisuals();
+                win.FollowMovedItems(); // what a click does; building the dock looks in the background
                 var movedItem = profile.Items[profile.Items.Count - 1];
                 if (!string.Equals(movedItem.Path, afterMove, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException("A moved folder was not followed: " + movedItem.Path);
                 if (movedItem.Name != "Projeler 2") throw new InvalidOperationException("A moved folder kept its old name: " + movedItem.Name);
+                // Building the dock finds a moved folder in the background without waiting for it.
+                string thirdPlace = Path.Combine(movedRoot, "Projeler 3");
+                Directory.Move(afterMove, thirdPlace);
+                var buildClock = System.Diagnostics.Stopwatch.StartNew();
+                win.RebuildVisuals();
+                if (buildClock.ElapsedMilliseconds > 1000) throw new InvalidOperationException("Building the dock waited for a moved folder.");
+                for (int wait = 0; wait < 100 && !string.Equals(profile.Items[profile.Items.Count - 1].Path, thirdPlace, StringComparison.OrdinalIgnoreCase); wait++)
+                {
+                    System.Threading.Thread.Sleep(50);
+                    Application.Current.Dispatcher.Invoke(new Action(() => { }), System.Windows.Threading.DispatcherPriority.Background);
+                }
+                if (!string.Equals(profile.Items[profile.Items.Count - 1].Path, thirdPlace, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("A folder moved while Docklet was building the dock was not followed.");
                 int followersBefore = Directory.GetFiles(PathTracker.Folder, "*.lnk").Length;
                 profile.Items.RemoveAt(profile.Items.Count - 1);
                 if (PathTracker.Prune(profile.Items.Select(it => it.Path)) < 1 || Directory.GetFiles(PathTracker.Folder, "*.lnk").Length >= followersBefore)
@@ -2364,6 +2386,11 @@ namespace DockApp
                 }
                 catch (Exception ex) { lines.Add("error: " + ex.Message); }
                 File.WriteAllLines(Path.Combine(Updater.CacheDirForTest, "result.txt"), lines);
+                return;
+            }
+            if (args.Length >= 2 && string.Equals(args[0], "--startupcheck", StringComparison.OrdinalIgnoreCase))
+            {
+                File.WriteAllLines(Path.GetFullPath(args[1]), ConfigStore.StartupTaskSelfCheck());
                 return;
             }
             if (args.Length >= 3 && string.Equals(args[0], "--apply-update", StringComparison.OrdinalIgnoreCase))

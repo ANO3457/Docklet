@@ -1471,27 +1471,158 @@ namespace DockApp
             return false;
         }
 
+        private const string StartupApprovedKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+        internal static string StartupTaskName = "Docklet";
+
+        /// <summary>Makes, reads back and removes a sign-in task under a test name; the real entries are not touched.</summary>
+        internal static List<string> StartupTaskSelfCheck()
+        {
+            var lines = new List<string>();
+            string real = StartupTaskName;
+            StartupTaskName = "Docklet startup check";
+            try
+            {
+                string exe = Process.GetCurrentProcess().MainModule.FileName;
+                lines.Add("made: " + TrySetStartupTask(exe));
+                lines.Add("seen as on: " + StartupTaskEnabled());
+                dynamic service = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service", true));
+                service.Connect();
+                dynamic task = service.GetFolder("\\").GetTask(StartupTaskName);
+                lines.Add("priority: " + task.Definition.Settings.Priority + ", trigger type: " + task.Definition.Triggers.Item(1).Type
+                    + ", user: " + task.Definition.Triggers.Item(1).UserId + ", args: " + task.Definition.Actions.Item(1).Arguments);
+                TryDeleteStartupTask();
+                lines.Add("removed: " + !StartupTaskEnabled());
+            }
+            catch (Exception ex) { lines.Add("error: " + ex.Message); TryDeleteStartupTask(); }
+            finally { StartupTaskName = real; }
+            return lines;
+        }
+
+        /// <summary>
+        /// True when Docklet really starts at sign-in: its sign-in task is on, or its Run entry is there and not
+        /// turned off in Task Manager's Startup apps (which keeps the entry but marks it disabled).
+        /// </summary>
         public static bool IsStartupEnabled()
         {
+            if (StartupTaskEnabled()) return true;
             try
             {
                 using (var key = Registry.CurrentUser.OpenSubKey(StartupRegKey, false))
-                    return key != null && (key.GetValue(AppRegName) != null || HasLegacyRunValue(key));
+                    if (key == null || (key.GetValue(AppRegName) == null && !HasLegacyRunValue(key))) return false;
+                return !RunEntryTurnedOff(AppRegName);
             }
             catch (System.Security.SecurityException) { return false; }
             catch (UnauthorizedAccessException) { return false; }
             catch (IOException) { return false; }
         }
 
+        /// <summary>Task Manager stores an odd first byte (3, 7…) for a startup entry the user turned off.</summary>
+        private static bool RunEntryTurnedOff(string name)
+        {
+            using (var key = Registry.CurrentUser.OpenSubKey(StartupApprovedKey, false))
+            {
+                var data = key == null ? null : key.GetValue(name) as byte[];
+                return data != null && data.Length > 0 && (data[0] & 1) == 1;
+            }
+        }
+
+        /// <summary>
+        /// Starts Docklet at sign-in with a Windows sign-in task, which runs as soon as the desktop is there; Run entries
+        /// are held back by Windows for a while after sign-in, so docks came late. Falls back to the Run entry when the
+        /// task cannot be made.
+        /// </summary>
         public static void SetStartup(bool enable)
         {
+            string exe = Process.GetCurrentProcess().MainModule.FileName;
+            bool taskMade = false;
+            if (enable) taskMade = TrySetStartupTask(exe);
+            else TryDeleteStartupTask();
             using (var key = Registry.CurrentUser.CreateSubKey(StartupRegKey))
             {
-                if (enable) key.SetValue(AppRegName, "\"" + Process.GetCurrentProcess().MainModule.FileName + "\"");
+                if (enable && !taskMade) key.SetValue(AppRegName, "\"" + exe + "\"");
                 else key.DeleteValue(AppRegName, false);
                 foreach (string name in LegacyRegNames)
                     if (IsOwnRunValue(key.GetValue(name))) key.DeleteValue(name, false);
             }
+            if (enable && !taskMade)
+            {
+                // Switched on here: clear an old "turned off" mark from Task Manager so the entry really runs.
+                try
+                {
+                    using (var key = Registry.CurrentUser.OpenSubKey(StartupApprovedKey, true))
+                        if (key != null && key.GetValue(AppRegName) != null) key.SetValue(AppRegName, new byte[12] { 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, RegistryValueKind.Binary);
+                }
+                catch (Exception) { }
+            }
+        }
+
+        private static string CurrentUserId { get { return Environment.UserDomainName + "\\" + Environment.UserName; } }
+
+        private static bool TrySetStartupTask(string exe)
+        {
+            dynamic service = null;
+            try
+            {
+                service = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service", true));
+                service.Connect();
+                dynamic folder = service.GetFolder("\\");
+                dynamic task = service.NewTask(0);
+                task.RegistrationInfo.Description = "Starts Docklet when you sign in.";
+                task.Principal.UserId = CurrentUserId;
+                task.Principal.LogonType = 3;          // the signed-in user, no password stored
+                task.Principal.RunLevel = 0;           // not elevated
+                dynamic trigger = task.Triggers.Create(9); // at sign-in
+                trigger.UserId = CurrentUserId;
+                dynamic action = task.Actions.Create(0);
+                action.Path = exe;
+                action.Arguments = "--auto";           // if Docklet is already open, stay quiet
+                action.WorkingDirectory = Path.GetDirectoryName(exe);
+                task.Settings.DisallowStartIfOnBatteries = false;
+                task.Settings.StopIfGoingOnBatteries = false;
+                task.Settings.ExecutionTimeLimit = "PT0S"; // never stopped for running long
+                task.Settings.Priority = 4;            // normal priority; tasks default to below normal
+                task.Settings.MultipleInstances = 2;   // ignore a second start
+                task.Settings.Enabled = true;
+                folder.RegisterTaskDefinition(StartupTaskName, task, 6, null, null, 3, null);
+                return StartupTaskEnabled();
+            }
+            catch (Exception) { return false; }
+            finally { if (service != null && System.Runtime.InteropServices.Marshal.IsComObject(service)) System.Runtime.InteropServices.Marshal.ReleaseComObject(service); }
+        }
+
+        private static void TryDeleteStartupTask()
+        {
+            dynamic service = null;
+            try
+            {
+                service = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service", true));
+                service.Connect();
+                service.GetFolder("\\").DeleteTask(StartupTaskName, 0);
+            }
+            catch (Exception) { }
+            finally { if (service != null && System.Runtime.InteropServices.Marshal.IsComObject(service)) System.Runtime.InteropServices.Marshal.ReleaseComObject(service); }
+        }
+
+        /// <summary>The sign-in task is there, switched on and starts this copy of Docklet.</summary>
+        internal static bool StartupTaskEnabled()
+        {
+            dynamic service = null;
+            try
+            {
+                service = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service", true));
+                service.Connect();
+                dynamic task = service.GetFolder("\\").GetTask(StartupTaskName);
+                if (!(bool)task.Enabled) return false;
+                foreach (dynamic action in task.Definition.Actions)
+                {
+                    string path = action.Path as string;
+                    if (path != null && string.Equals(Path.GetFullPath(path.Trim('"')), Path.GetFullPath(Process.GetCurrentProcess().MainModule.FileName), StringComparison.OrdinalIgnoreCase))
+                        return true;
+                }
+                return false;
+            }
+            catch (Exception) { return false; }
+            finally { if (service != null && System.Runtime.InteropServices.Marshal.IsComObject(service)) System.Runtime.InteropServices.Marshal.ReleaseComObject(service); }
         }
 
         private static string StartupFolder { get { return Environment.GetFolderPath(Environment.SpecialFolder.Startup); } }
@@ -1530,6 +1661,14 @@ namespace DockApp
                 using (var key = Registry.CurrentUser.OpenSubKey(StartupRegKey, false))
                     runLegacy = key != null && key.GetValue(AppRegName) == null && HasLegacyRunValue(key);
                 if (runLegacy) SetStartup(true);
+                // Move a working Run entry of this copy to the sign-in task, so docks come right after sign-in.
+                else
+                {
+                    bool runOwn;
+                    using (var key = Registry.CurrentUser.OpenSubKey(StartupRegKey, false))
+                        runOwn = key != null && IsOwnRunValue(key.GetValue(AppRegName)) && !RunEntryTurnedOff(AppRegName);
+                    if (runOwn && !StartupTaskEnabled()) SetStartup(true);
+                }
                 if (!File.Exists(ListenerShortcut) && LegacyListenerShortcuts.Any(File.Exists)) SetListenerStartup(true);
             }
             catch (IOException) { }

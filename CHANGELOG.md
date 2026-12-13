@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Start with Windows uses a sign-in task, which runs as soon as the desktop is there; the Run entry Windows holds back after sign-in is moved to it. Falls back to the Run entry if the task cannot be made.
+- The Studio switch shows off when Start with Windows was turned off in Task Manager; switching it on here turns it back on.
+- Building a dock no longer waits while Windows looks for a moved folder; the search runs in the background.
+
 ## 0.2.13 (2026-12-12)
 
 - The right-click menu of a program shortcut has Run as administrator. It is not shown for folders, web links and Windows places; saying no to the Windows prompt is not an error.
