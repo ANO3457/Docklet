@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.14 (2026-12-13)
 
 - Start with Windows uses a sign-in task, which runs as soon as the desktop is there; the Run entry Windows holds back after sign-in is moved to it. Falls back to the Run entry if the task cannot be made.
 - The Studio switch shows off when Start with Windows was turned off in Task Manager; switching it on here turns it back on.
