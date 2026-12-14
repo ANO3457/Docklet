@@ -124,24 +124,33 @@ namespace DockApp
             RebuildTrayMenu();
         }
 
-        public void Start(string testLanguage = null)
+        public void Start(string testLanguage = null, bool deferPostRender = false)
         {
             wheelSaveTimer.Tick += (s, e) => SaveAll();
             Application.Current.SessionEnding += OnSessionEnding;
             Config = ConfigStore.Load();
             if (testLanguage != null) Config.Language = testLanguage;
             Localization.Use(Config.Language);
-            UpdateGameMode();
-            SaveAll();
             gameTimer.Tick += (s, e) => UpdateGameMode();
-            Microsoft.Win32.SystemEvents.SessionSwitch += OnSessionSwitch;
-            SetupTray();
-            SpawnAllWindows();
             runningTimer.Tick += (s, e) => RefreshRunningDots();
-            runningTimer.Start();
-            RefreshRunningDots();
+            SpawnAllWindows();
+            Microsoft.Win32.SystemEvents.SessionSwitch += OnSessionSwitch;
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
             Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+
+            Action finishStartup = () =>
+            {
+                if (_exiting) return;
+                SetupTray();
+                UpdateGameMode();
+                SaveAll();
+                runningTimer.Start();
+                RefreshRunningDots();
+            };
+            if (deferPostRender && Application.Current != null)
+                Application.Current.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, finishStartup);
+            else
+                finishStartup();
         }
 
         // Windows raises this on its own thread when the app mode or accent color changes.
@@ -2453,16 +2462,29 @@ namespace DockApp
                 var mgr = new DockManager();
                 app.Startup += (s, e) =>
                 {
-                    if (!selfTest)
-                    {
-                        ConfigStore.MigrateStartupEntries(); // sign-in entries of the builds called "Dock Studio"
-                        ToggleShortcut.EnsureListener();
-                    }
                     string testLanguage = null;
                     if (selfTest)
                         testLanguage = args.Contains("--german") ? "de" : args.Contains("--spanish") ? "es" : args.Contains("--english") ? "en" : "tr";
-                    mgr.Start(testLanguage);
-                    if (!selfTest) Updater.CheckSoon(mgr);
+                    mgr.Start(testLanguage, !selfTest);
+                    if (!selfTest)
+                    {
+                        app.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
+                        {
+                            var bg = new Thread(() =>
+                            {
+                                try
+                                {
+                                    ConfigStore.MigrateStartupEntries(); // sign-in entries of the builds called "Dock Studio"
+                                    ToggleShortcut.EnsureListener();
+                                }
+                                catch { }
+                            });
+                            bg.IsBackground = true;
+                            bg.SetApartmentState(ApartmentState.STA);
+                            bg.Start();
+                        }));
+                        Updater.CheckSoon(mgr);
+                    }
                     if (selfTest)
                     {
                         var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };

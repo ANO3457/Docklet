@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.15 (2026-12-14)
+
+- The Windows sign-in task now registers with the current user's SID (falling back to Domain\User) and enables `StartWhenAvailable`, so Microsoft account and non-local Windows 11 setups reliably use the fast sign-in task instead of falling back to the delayed Run entry.
+- Startup now paints the docks first and defers non-visual work (tray setup, game mode check, running-app scan, startup task migration, and hotkey helper launch) until after the first render, making cold-boot launch noticeably faster on busy systems.
+
 ## 0.2.14 (2026-12-13)
 
 - Start with Windows uses a sign-in task, which runs as soon as the desktop is there; the Run entry Windows holds back after sign-in is moved to it. Falls back to the Run entry if the task cannot be made.

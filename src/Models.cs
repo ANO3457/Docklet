@@ -1556,7 +1556,21 @@ namespace DockApp
             }
         }
 
-        private static string CurrentUserId { get { return Environment.UserDomainName + "\\" + Environment.UserName; } }
+        private static string CurrentUserId
+        {
+            get
+            {
+                try
+                {
+                    using (var id = System.Security.Principal.WindowsIdentity.GetCurrent())
+                    {
+                        if (id != null && id.User != null) return id.User.Value;
+                    }
+                }
+                catch (Exception) { }
+                return Environment.UserDomainName + "\\" + Environment.UserName;
+            }
+        }
 
         private static bool TrySetStartupTask(string exe)
         {
@@ -1579,6 +1593,7 @@ namespace DockApp
                 action.WorkingDirectory = Path.GetDirectoryName(exe);
                 task.Settings.DisallowStartIfOnBatteries = false;
                 task.Settings.StopIfGoingOnBatteries = false;
+                task.Settings.StartWhenAvailable = true;
                 task.Settings.ExecutionTimeLimit = "PT0S"; // never stopped for running long
                 task.Settings.Priority = 4;            // normal priority; tasks default to below normal
                 task.Settings.MultipleInstances = 2;   // ignore a second start
