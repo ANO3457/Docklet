@@ -629,6 +629,8 @@ namespace DockApp
             { "Akıllı klasör", new[] { "Smart folder", "Intelligenter Ordner", "Carpeta inteligente" } },
             { "Birlikte grupla", new[] { "Group with", "Gruppieren mit", "Agrupar con" } },
             { "Klasörü dağıt", new[] { "Ungroup", "Gruppierung aufheben", "Desagrupar" } },
+            { "Dock’a taşı", new[] { "Move to dock", "Ins Dock verschieben", "Mover al dock" } },
+            { "Bırakmak için Ctrl", new[] { "Hold Ctrl to drop", "Strg zum Ablegen", "Pulsa Ctrl para soltar" } },
             { "Klasörden çıkar", new[] { "Move out of folder", "Aus Ordner nehmen", "Sacar de la carpeta" } },
             { "Klasör adını düzenle", new[] { "Edit folder name", "Ordnernamen ändern", "Editar nombre de carpeta" } },
             { "Kısayol hedefi bulunamadı", new[] { "Shortcut target not found", "Verknüpfungsziel nicht gefunden", "Destino del acceso directo no encontrado" } },

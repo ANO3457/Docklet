@@ -80,6 +80,22 @@ namespace DockApp
                 var panel = (System.Windows.Controls.StackPanel)frame.Child;
                 var scroll = (System.Windows.Controls.ScrollViewer)panel.Children[1];
                 var tiles = (System.Windows.Controls.Primitives.UniformGrid)scroll.Content;
+                var firstTile = (System.Windows.Controls.Button)tiles.Children[0];
+                var savedBrush = tiles.Background;
+                var motion = new FolderMotion(frame, tiles, firstTile, old[0]);
+                try
+                {
+                    motion.Move(new System.Windows.Point(35, 35), 2, false, false);
+                    if (!motion.Visible || tiles.Background == savedBrush || firstTile.Opacity != 0 ||
+                        !(tiles.Children[1].RenderTransform is System.Windows.Media.TranslateTransform))
+                        throw new InvalidOperationException("The drag preview did not open a slot.");
+                    motion.Move(new System.Windows.Point(-15, 20), -1, true, true);
+                    if (!motion.Visible || !group.Children.SequenceEqual(old.Take(3)))
+                        throw new InvalidOperationException("Preview changed membership before release.");
+                }
+                finally { motion.End(-1); }
+                if (motion.Visible || tiles.Background != savedBrush || !popup.IsOpen)
+                    throw new InvalidOperationException("Cancelled preview did not clean up.");
                 int last = DockWindow.MemberAt(tiles, new System.Windows.Point(tiles.ActualWidth - 1, 1));
                 if (last != 2 || DockWindow.MemberAt(tiles, new System.Windows.Point(-1, 1)) != -1 ||
                     win.DropMember(group, old[0], -1, true, false) || win.DropMember(group, old[0], 1, false, true) ||

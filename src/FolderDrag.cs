@@ -24,15 +24,16 @@ namespace DockApp
         {
             Point start = new Point();
             bool down = false, dragging = false;
-            Button highlight = null;
+            FolderMotion motion = null;
             long nextScroll = 0;
             Action reset = () =>
             {
                 down = dragging = false;
                 button.Opacity = 1;
                 button.Cursor = Cursors.Hand;
-                if (highlight != null) highlight.Background = Brushes.Transparent;
-                highlight = null;
+                var cancelled = motion;
+                motion = null;
+                if (cancelled != null) cancelled.End(-1);
             };
             // ButtonBase captures the mouse on press. Keep ordinary clicks and keyboard activation intact.
             button.PreviewMouseLeftButtonDown += (s,e) =>
@@ -40,6 +41,7 @@ namespace DockApp
                 start = e.GetPosition(frame);
                 down = true;
             };
+            button.Unloaded += (s,e) => reset();
             button.LostMouseCapture += (s,e) => reset();
             button.PreviewMouseMove += (s,e) =>
             {
@@ -48,7 +50,7 @@ namespace DockApp
                 if (!dragging && Math.Abs(point.X - start.X) < SystemParameters.MinimumHorizontalDragDistance
                     && Math.Abs(point.Y - start.Y) < SystemParameters.MinimumVerticalDragDistance) return;
                 dragging = true;
-                button.Opacity = 0.48;
+                if (motion == null) motion = new FolderMotion(frame, grid, button, item);
                 bool outside = !new Rect(frame.RenderSize).Contains(point);
                 bool ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
                 Point within = e.GetPosition(scroll);
@@ -60,9 +62,7 @@ namespace DockApp
                     else if (within.Y > scroll.ViewportHeight - 18) scroll.LineDown();
                     nextScroll = DateTime.UtcNow.AddMilliseconds(60).Ticks;
                 }
-                if (highlight != null) highlight.Background = Brushes.Transparent;
-                highlight = !ctrl && target >= 0 ? grid.Children[target] as Button : null;
-                if (highlight != null) highlight.Background = frame.BorderBrush;
+                motion.Move(point, target, outside, ctrl);
                 button.Cursor = outside ? (ctrl ? Cursors.UpArrow : Cursors.No) : Cursors.SizeAll;
             };
             button.PreviewMouseLeftButtonUp += (s,e) =>
@@ -74,6 +74,9 @@ namespace DockApp
                 Point within = e.GetPosition(scroll);
                 bool overGrid = within.X >= 0 && within.X < scroll.ViewportWidth && within.Y >= 0 && within.Y < scroll.ViewportHeight;
                 int target = overGrid ? MemberAt(grid, e.GetPosition(grid)) : -1;
+                var landing = motion;
+                motion = null;
+                landing.End(!outside && !ctrl && target != grid.Children.IndexOf(button) ? target : -1);
                 reset();
                 button.ReleaseMouseCapture();
                 if (!DropMember(group, item, target, outside, ctrl) || outside) return;
@@ -81,6 +84,7 @@ namespace DockApp
                 grid.Children.Remove(button);
                 grid.Children.Insert(target, button);
                 button.Focus();
+                FolderMotion.Land(button);
             };
         }
     }
