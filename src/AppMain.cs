@@ -2056,6 +2056,7 @@ namespace DockApp
             if (!DockWindow.IsNightHour(new DateTime(2026, 1, 1, 23, 0, 0)) || !DockWindow.IsNightHour(new DateTime(2026, 1, 1, 6, 59, 0))
                 || DockWindow.IsNightHour(new DateTime(2026, 1, 1, 7, 0, 0)) || DockWindow.IsNightHour(new DateTime(2026, 1, 1, 21, 59, 0)))
                 throw new InvalidOperationException("Night hours are wrong.");
+            win.BenchPointer(-1); // The runner may have left the pointer over the dock.
             win.UpdateNightDim(true);
             if (win.IsNightDimmed) throw new InvalidOperationException("Night dim ignores the switch.");
             profile.NightDim = true;
@@ -2063,6 +2064,11 @@ namespace DockApp
             double full = Math.Max(0.35, Math.Min(1.0, profile.OpacityPercent / 100.0));
             if (!win.IsNightDimmed || Math.Abs(win.Opacity - full * DockWindow.NightDimFactor) > 0.01)
                 throw new InvalidOperationException("The dock did not dim at night.");
+            win.BenchPointer(0.5);
+            win.ApplyProfileAndRebuild(false);
+            if (win.IsNightDimmed || Math.Abs(win.Opacity - full) > 0.01)
+                throw new InvalidOperationException("Hover did not restore night brightness.");
+            win.BenchPointer(-1);
             win.UpdateNightDim(false);
             profile.NightDim = false;
             win.ApplyProfileAndRebuild(false);
