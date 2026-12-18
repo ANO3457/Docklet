@@ -145,7 +145,7 @@ namespace DockApp
                     TextTrimming = TextTrimming.CharacterEllipsis, Foreground = ink, Margin = new Thickness(0, 5, 0, 0) });
                 var button = new Button { Content = stack, ToolTip = item.Name, Height = 76,
                     Background = Brushes.Transparent, BorderThickness = new Thickness(0), Cursor = Cursors.Hand };
-                button.Click += (s,e) => { popup.IsOpen = false; LaunchTarget(item, -1); };
+                button.Click += (s,e) => { popup.IsOpen = false; LaunchTarget(item); };
                 tiles.Children.Add(button);
             }
             popup.IsOpen = true;

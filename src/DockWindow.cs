@@ -4009,7 +4009,7 @@ namespace DockApp
 
         internal bool ReplaceTarget(DockItem item, string path)
         {
-            if (item.Children != null || !Profile.Items.Contains(item) || (!File.Exists(path) && !Directory.Exists(path))) return false;
+            if (item.Children != null || !Profile.Shortcuts().Contains(item) || (!File.Exists(path) && !Directory.Exists(path)) || MissingTarget(path) != null) return false;
             if (Profile.Shortcuts().Any(other => other != item && string.Equals(other.Path, path, StringComparison.OrdinalIgnoreCase))) return false;
             item.Path = path;
             _manager.SaveAll();
@@ -4021,12 +4021,17 @@ namespace DockApp
         internal void PickNewTarget(int index, Window owner)
         {
             if (index < 0 || index >= Profile.Items.Count) return;
-            var item = Profile.Items[index];
+            PickNewTarget(Profile.Items[index], owner);
+        }
+
+        private void PickNewTarget(DockItem item, Window owner)
+        {
+            if (item.Children != null) return;
             // A folder (no extension) is picked as a folder: the dialog takes the folder it is showing.
             bool folder = string.IsNullOrEmpty(IOPath.GetExtension(item.Path ?? ""));
             const string folderPick = "-";
             var dlg = folder
-                ? new OpenFileDialog { Title = Localization.Text("Klasörün yeni yerini aç ve Aç'a bas"), CheckFileExists = false, ValidateNames = false, FileName = folderPick }
+                ? new OpenFileDialog { Title = Localization.Text("Klasörün yeni yerini aç ve Aç'a bas"), CheckFileExists = false, ValidateNames = false, DereferenceLinks = false, FileName = folderPick }
                 : new OpenFileDialog { Title = Localization.Text("Yeni hedef dosyayı seç"), DereferenceLinks = false };
             if (dlg.ShowDialog(owner) != true) return;
             string chosen = folder && IOPath.GetFileName(dlg.FileName) == folderPick ? IOPath.GetDirectoryName(dlg.FileName) : dlg.FileName;
@@ -4112,20 +4117,20 @@ namespace DockApp
             }
             var item = Profile.Items[index];
             if (item.Children != null) { ShowGroup(item); return; }
-            LaunchTarget(item, index);
+            LaunchTarget(item);
         }
 
-        private void LaunchTarget(DockItem item, int index)
+        private void LaunchTarget(DockItem item)
         {
             // Moved or renamed since it was added: follow it to the new place first.
-            if (IOPath.IsPathRooted(item.Path) && !File.Exists(item.Path) && !Directory.Exists(item.Path) && FollowMovedItems())
-                RebuildVisuals();
-            if (IOPath.IsPathRooted(item.Path) && !File.Exists(item.Path) && !Directory.Exists(item.Path))
+            if (MissingPath(item.Path) && FollowMovedItems()) RebuildVisuals();
+            string missing = MissingTarget(item.Path);
+            if (missing != null)
             {
-                if (index < 0) { MessageBox.Show(this, item.Name + "\n" + item.Path, AppIdentity.Name); return; }
-                if (MessageBox.Show(this, item.Name + "\n" + Localization.Text("Hedef bulunamadı. Yeni bir dosya seçmek ister misin?"),
-                    AppIdentity.Name, MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
-                    PickNewTarget(index, this);
+                var prompt = new MissingShortcutDialog(this, item.Name, missing);
+                prompt.ShowDialog();
+                if (prompt.Choice == MissingChoice.Relink) PickNewTarget(item, this);
+                else if (prompt.Choice == MissingChoice.Remove) RemoveShortcut(item);
                 return;
             }
             if (Profile.LaunchSound) DockSounds.PlayLaunch();

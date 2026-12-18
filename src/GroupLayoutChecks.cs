@@ -6,6 +6,45 @@ namespace DockApp
 {
     public partial class DockManager
     {
+        private static void VerifyMissingDialog(DockWindow win)
+        {
+            string missing = System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid() + ".exe");
+            string shortcut = missing + ".lnk";
+            dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true));
+            dynamic link = shell.CreateShortcut(shortcut);
+            try
+            {
+                link.TargetPath = missing;
+                link.Save();
+                if (DockWindow.MissingTarget(missing) != missing || DockWindow.MissingTarget(shortcut) != missing)
+                    throw new InvalidOperationException("Missing shortcut detection failed.");
+                foreach (var expected in new[] { MissingChoice.Keep, MissingChoice.Remove, MissingChoice.Relink })
+                {
+                    var dialog = new MissingShortcutDialog(win, "Test", missing);
+                    dialog.Loaded += (s, e) =>
+                    {
+                        if (expected == MissingChoice.Keep && !dialog.Keep.IsCancel)
+                            throw new InvalidOperationException("Escape should keep the icon.");
+                        var button = expected == MissingChoice.Keep ? dialog.Keep :
+                            expected == MissingChoice.Remove ? dialog.Remove : dialog.Relink;
+                        button.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                    };
+                    dialog.ShowDialog();
+                    if (dialog.Choice != expected) throw new InvalidOperationException("Wrong shortcut action.");
+                }
+                var close = new MissingShortcutDialog(win, "Test", missing);
+                close.Loaded += (s, e) => close.Close();
+                close.ShowDialog();
+                if (close.Choice != MissingChoice.Keep) throw new InvalidOperationException("Close should keep the icon.");
+            }
+            finally
+            {
+                System.Runtime.InteropServices.Marshal.ReleaseComObject(link);
+                System.Runtime.InteropServices.Marshal.ReleaseComObject(shell);
+                System.IO.File.Delete(shortcut);
+            }
+        }
+
         private void VerifyGroupsAndLayouts(DockWindow win)
         {
             var p = win.Profile;
@@ -20,6 +59,19 @@ namespace DockApp
                 var saved = ConfigStore.Load().Docks.Single(d => d.Id == p.Id);
                 if (!saved.Items[0].Children.Select(i => i.Path).SequenceEqual(old.Take(3).Select(i => i.Path)))
                     throw new InvalidOperationException("Folder did not survive reload.");
+                var broken = new DockItem { Name = "Missing", Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "missing.exe") };
+                group.Children.Add(broken);
+                string replacement = System.IO.Path.GetTempFileName();
+                try
+                {
+                    if (!win.ReplaceTarget(broken, replacement) || broken.Path != replacement)
+                        throw new InvalidOperationException("A grouped shortcut could not be repaired.");
+                    win.RemoveShortcut(broken);
+                    if (!System.IO.File.Exists(replacement) || group.Children.Contains(broken) ||
+                        ConfigStore.Load().Docks.Single(d => d.Id == p.Id).Shortcuts().Any(i => i.Path == replacement))
+                        throw new InvalidOperationException("Removing the icon must preserve the file only.");
+                }
+                finally { group.Children.Remove(broken); System.IO.File.Delete(replacement); }
                 var popup = win.ShowGroup(group);
                 if (!popup.IsOpen || !DockWindow.HasVisiblePixels(NativeIcons.GetItemIcon(group)))
                     throw new InvalidOperationException("Missing folder UI.");
@@ -33,6 +85,7 @@ namespace DockApp
             }
             finally { win.CloseGroup(); p.Items = old; win.RebuildVisuals(); SaveAll(); }
 
+            VerifyMissingDialog(win);
             var screens = Screen.AllScreens;
             string full = LayoutKey(screens);
             if (full != LayoutKey(screens.Reverse())) throw new InvalidOperationException("Screen order changed the layout.");
