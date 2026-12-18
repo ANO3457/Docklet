@@ -57,17 +57,36 @@ namespace DockApp
                     int at = Profile.Items.IndexOf(item);
                     if (at < 0) return;
                     if (!extracting) GroupItems(at, Profile.Items.IndexOf(selected));
-                    else if (item.Children.Remove(selected))
-                    {
-                        Profile.Items.Insert(at + 1, selected);
-                        if (item.Children.Count == 1) Profile.Items[at] = item.Children[0];
-                        else if (item.Children.Count == 0) Profile.Items.RemoveAt(at);
-                        CommitGroup();
-                    }
+                    else DropMember(item, selected, -1, true, true);
                 }});
             }
             if (choices.Count > 0) menu.Add(new StudioMenuEntry {
                 Text = Localization.Text(extracting ? "Klasörden çıkar" : "Birlikte grupla"), Children = choices });
+        }
+
+        // Both the context menu and pointer gestures use the same extraction rules.
+        internal bool DropMember(DockItem group, DockItem member, int target, bool outside, bool control)
+        {
+            int at = Profile.Items.IndexOf(group);
+            if (at < 0 || group.Children == null) return false;
+            int from = group.Children.IndexOf(member);
+            if (from < 0) return false;
+            if (outside)
+            {
+                if (!control) return false;
+                group.Children.RemoveAt(from);
+                Profile.Items.Insert(at + 1, member);
+                if (group.Children.Count == 1) Profile.Items[at] = group.Children[0];
+                else if (group.Children.Count == 0) Profile.Items.Remove(group);
+                CommitGroup();
+                return true;
+            }
+            if (control || target < 0 || target >= group.Children.Count || target == from) return false;
+            group.Children.RemoveAt(from);
+            group.Children.Insert(target, member);
+            _manager.SaveAll();
+            _manager.NotifySettingsRefresh();
+            return true;
         }
 
         internal static BitmapSource GroupIcon(DockItem folder)
@@ -106,8 +125,9 @@ namespace DockApp
                 ToolTip = Localization.Text("Klasör adını düzenle") };
             panel.Children.Add(title);
             var tiles = new UniformGrid { Columns = Math.Min(4, group.Children.Count) };
-            panel.Children.Add(new ScrollViewer { Content = tiles, MaxHeight = 312,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
+            var scroll = new ScrollViewer { Content = tiles, MaxHeight = 312,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+            panel.Children.Add(scroll);
             var frame = new Border { Child = panel, CornerRadius = new CornerRadius(16), Background = new SolidColorBrush(bg),
                 BorderThickness = new Thickness(1), BorderBrush = new SolidColorBrush(theme.AccentColor), Padding = new Thickness(10) };
             int index = Profile.Items.IndexOf(group);
@@ -116,9 +136,11 @@ namespace DockApp
             var popup = new Popup { PlacementTarget = anchor, Child = frame, StaysOpen = false,
                 AllowsTransparency = true, Placement = Profile.IsVertical ? PlacementMode.Right : PlacementMode.Top };
             _groupPopup = popup;
+            bool reordered = false;
             popup.Closed += (s,e) =>
             {
                 if (_groupPopup == popup) _groupPopup = null;
+                if (reordered) RebuildVisuals();
                 string name = title.Text.Trim();
                 if (name.Length > 0 && group.Name != name && Profile.Items.Contains(group))
                 {
@@ -147,6 +169,7 @@ namespace DockApp
                     Background = Brushes.Transparent, BorderThickness = new Thickness(0), Cursor = Cursors.Hand };
                 button.Click += (s,e) => { popup.IsOpen = false; LaunchTarget(item); };
                 tiles.Children.Add(button);
+                BindMemberDrag(button, frame, scroll, tiles, group, item, () => reordered = true);
             }
             popup.IsOpen = true;
             if (tiles.Children.Count > 0) tiles.Children[0].Focus();

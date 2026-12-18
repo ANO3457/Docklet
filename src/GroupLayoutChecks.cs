@@ -75,11 +75,33 @@ namespace DockApp
                 var popup = win.ShowGroup(group);
                 if (!popup.IsOpen || !DockWindow.HasVisiblePixels(NativeIcons.GetItemIcon(group)))
                     throw new InvalidOperationException("Missing folder UI.");
-                win.CloseGroup();
+                var frame = (System.Windows.Controls.Border)popup.Child;
+                frame.UpdateLayout();
+                var panel = (System.Windows.Controls.StackPanel)frame.Child;
+                var scroll = (System.Windows.Controls.ScrollViewer)panel.Children[1];
+                var tiles = (System.Windows.Controls.Primitives.UniformGrid)scroll.Content;
+                int last = DockWindow.MemberAt(tiles, new System.Windows.Point(tiles.ActualWidth - 1, 1));
+                if (last != 2 || DockWindow.MemberAt(tiles, new System.Windows.Point(-1, 1)) != -1 ||
+                    win.DropMember(group, old[0], -1, true, false) || win.DropMember(group, old[0], 1, false, true) ||
+                    win.DropMember(group, old[0], 0, false, false) || win.DropMember(group, old[0], 3, false, false))
+                    throw new InvalidOperationException("Invalid folder drop was accepted or grid missed a tile.");
+                if (!win.DropMember(group, old[0], last, false, false) || !popup.IsOpen ||
+                    !group.Children.SequenceEqual(new[] { old[1], old[2], old[0] }))
+                    throw new InvalidOperationException("Reordering closed the folder or changed the wrong items.");
+                var restored = ConfigStore.Load().Docks.Single(d => d.Id == p.Id).Items[0];
+                if (!restored.Children.Select(c => c.Path).SequenceEqual(group.Children.Select(c => c.Path)))
+                    throw new InvalidOperationException("Folder order did not persist.");
+                if (!win.DropMember(group, old[0], 0, false, false) ||
+                    !win.DropMember(group, old[2], -1, true, true) || p.Items[1] != old[2] ||
+                    group.Children.Count != 2 || !win.GroupItems(1, 0))
+                    throw new InvalidOperationException("Ctrl extraction failed.");
                 var extract = win.BuildStudioMenuEntries(0).First(x => x.Text == Localization.Text("Klasörden çıkar"));
                 extract.Children.Last().OnClick();
                 if (p.Items[1] != old[2] || group.Children.Count != 2)
                     throw new InvalidOperationException("Extracting a group member failed.");
+                if (!win.DropMember(group, old[1], -1, true, true) || !p.Items.SequenceEqual(old))
+                    throw new InvalidOperationException("Two-item folder did not dissolve safely.");
+                if (!win.GroupItems(1, 0)) throw new InvalidOperationException("Could not regroup.");
                 win.RemoveItem(0);
                 if (!p.Items.SequenceEqual(old)) throw new InvalidOperationException("Ungroup lost shortcuts.");
             }

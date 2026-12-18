@@ -52,7 +52,7 @@ Make separate docks for games, browsers and work apps, then style each one in a 
 
 ## Smart folders and monitor layouts
 
-Hold **Ctrl** while dragging one dock shortcut onto another, or right-click a shortcut and choose **Group with**. To add another shortcut, drag it onto the folder with **Ctrl**. Click the folder to see the apps, then click one to launch it. Edit the title and press Enter to rename the folder. Right-click the folder to move a shortcut out or ungroup everything. Grouping does not move files on disk.
+Hold **Ctrl** while dragging one dock shortcut onto another, or right-click a shortcut and choose **Group with**. To add another shortcut, drag it onto the folder with **Ctrl**. Click the folder to see the apps, then click one to launch it. Drag an icon within the open folder to change its position. Hold **Ctrl** and drag it outside the folder to put it back on the dock. Edit the title and press Enter to rename the folder. Right-click the folder to move a shortcut out or ungroup everything. Grouping does not move files on disk.
 
 Docklet remembers each dock's position for each screen arrangement automatically. Arrange the docks once with your second monitor connected and once without it. When you return to a saved arrangement, Docklet restores the positions. Layouts use resolutions, desktop coordinates and the primary display. Identical arrangements share positions.
 
