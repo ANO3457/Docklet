@@ -11,7 +11,7 @@ using WpfColor = System.Windows.Media.Color;
 
 namespace DockApp
 {
-    public class DockManager
+    public partial class DockManager
     {
         public AppConfig Config { get; private set; }
         private readonly Dictionary<string, DockWindow> _windows = new Dictionary<string, DockWindow>();
@@ -133,6 +133,7 @@ namespace DockApp
             Localization.Use(Config.Language);
             gameTimer.Tick += (s, e) => UpdateGameMode();
             runningTimer.Tick += (s, e) => RefreshRunningDots();
+            LoadLayout();
             SpawnAllWindows();
             Microsoft.Win32.SystemEvents.SessionSwitch += OnSessionSwitch;
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
@@ -202,12 +203,7 @@ namespace DockApp
                 {
                     Application.Current.Dispatcher.BeginInvoke(new Action(() =>
                     {
-                        foreach (var w in _windows.Values)
-                        {
-                            w.EnsureMinimumOnScreenVisibility();
-                            w.UpdateIndicatorSidesPublic();
-                        }
-                        SaveAll();
+                        ScheduleLayoutChange();
                     }));
                 }
             }
@@ -283,9 +279,10 @@ namespace DockApp
         public void SaveAll()
         {
             wheelSaveTimer.Stop();
+            RememberLayout();
             SaveFailed = !ConfigStore.Save(Config);
             // Stop following folders and files that left every dock.
-            if (!SaveFailed) PathTracker.Prune(Config.Docks.SelectMany(d => d.Items).Select(i => i.Path));
+            if (!SaveFailed) PathTracker.Prune(Config.Docks.SelectMany(d => d.Shortcuts()).Select(i => i.Path));
             if (_settingsWindow != null) _settingsWindow.UpdateSaveStatus();
         }
 
@@ -483,6 +480,7 @@ namespace DockApp
             SaveFailed = false;
             HiddenForGame = false; // Freshly spawned windows are visible again.
             UpdateGameMode();
+            LoadLayout();
             SpawnAllWindows();
             if (Localization.Current != previousLanguage) RefreshLanguage();
             else RebuildTrayMenu();
@@ -1191,6 +1189,7 @@ namespace DockApp
             VerifyCustomIcon(win, first);
             VerifyThemeFile();
             VerifyRunningDots(win, first);
+            VerifyGroupsAndLayouts(win);
             if (_settingsWindow != null && _settingsWindow.ThemeCardCountForTest != ThemePalette.All.Count())
                 throw new InvalidOperationException("The theme gallery does not show every theme.");
             if (_settingsWindow != null)

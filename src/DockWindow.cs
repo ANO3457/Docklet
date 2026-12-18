@@ -20,7 +20,7 @@ using WpfPath = System.Windows.Shapes.Path;
 
 namespace DockApp
 {
-    public class DockWindow : Window
+    public partial class DockWindow : Window
     {
         private const double OuterMargin = 30.0;
         private const double EndCapPad = 14.0;
@@ -615,6 +615,7 @@ namespace DockApp
 
         public void CleanupResources()
         {
+            CloseGroup();
             _windowPreview.Close();
             if (_renderAttached)
             {
@@ -2304,7 +2305,7 @@ namespace DockApp
                         SetRemoveArmed(!Profile.Locked && DistanceOutsideDock(cur.X / dpiX, cur.Y / dpiY) > RemoveDragDistance, cur.X / dpiX, cur.Y / dpiY);
                         if (_removeArmed) return;
                         double mouseAxis = Profile.IsVertical ? _canvasMousePos.Y : _canvasMousePos.X;
-                        TrySwapReorderedIcon(mouseAxis);
+                        if (!Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) TrySwapReorderedIcon(mouseAxis);
                         return;
                     }
                 }
@@ -2416,8 +2417,13 @@ namespace DockApp
             }
             else if (wasReordering)
             {
-                _manager.SaveAll();
-                _manager.NotifySettingsRefresh();
+                bool grouped = e != null && Keyboard.Modifiers.HasFlag(ModifierKeys.Control)
+                    && GroupItems(removeIdx, SlotIndexAt(e.GetPosition(_wheelCanvas)));
+                if (!grouped)
+                {
+                    _manager.SaveAll();
+                    _manager.NotifySettingsRefresh();
+                }
             }
             else if (wasDragging)
             {
@@ -2742,33 +2748,37 @@ namespace DockApp
             {
                 DockItem item = Profile.Items[itemIdx];
                 list.Add(new StudioMenuEntry { Text = Localization.Text("▶ Başlat: ") + item.Name, IsBold = true, CloseOnClick = true, OnClick = () => LaunchItem(itemIdx) });
-                if (CanRunAsAdmin(item.Path))
-                    list.Add(new StudioMenuEntry { Text = Localization.Text("Yönetici olarak çalıştır"), CloseOnClick = true, OnClick = () => LaunchItemAsAdmin(itemIdx) });
-                string location = FileLocationFor(item.Path);
-                if (location != null)
-                    list.Add(new StudioMenuEntry { Text = Localization.Text("Dosya konumunu aç"), CloseOnClick = true, OnClick = () => OpenFileLocation(location) });
-                var contents = FolderContents(item.Path, 20);
-                if (contents.Count > 0)
+                AddGroupMenu(list, item);
+                if (item.Children == null)
                 {
-                    var folderChildren = new List<StudioMenuEntry>();
-                    foreach (string entry in contents)
+                    if (CanRunAsAdmin(item.Path))
+                        list.Add(new StudioMenuEntry { Text = Localization.Text("Yönetici olarak çalıştır"), CloseOnClick = true, OnClick = () => LaunchItemAsAdmin(itemIdx) });
+                    string location = FileLocationFor(item.Path);
+                    if (location != null)
+                        list.Add(new StudioMenuEntry { Text = Localization.Text("Dosya konumunu aç"), CloseOnClick = true, OnClick = () => OpenFileLocation(location) });
+                    var contents = FolderContents(item.Path, 20);
+                    if (contents.Count > 0)
                     {
-                        string target = entry;
-                        bool isDir = Directory.Exists(target);
-                        folderChildren.Add(new StudioMenuEntry { Text = (isDir ? "📁 " : "") + IOPath.GetFileName(target), CloseOnClick = true, OnClick = () => OpenRecentFile(target) });
+                        var folderChildren = new List<StudioMenuEntry>();
+                        foreach (string entry in contents)
+                        {
+                            string target = entry;
+                            bool isDir = Directory.Exists(target);
+                            folderChildren.Add(new StudioMenuEntry { Text = (isDir ? "📁 " : "") + IOPath.GetFileName(target), CloseOnClick = true, OnClick = () => OpenRecentFile(target) });
+                        }
+                        list.Add(new StudioMenuEntry { Text = Localization.Text("Klasörün içi"), Children = folderChildren });
                     }
-                    list.Add(new StudioMenuEntry { Text = Localization.Text("Klasörün içi"), Children = folderChildren });
-                }
-                var recent = RecentFiles.For(Profile.Items[itemIdx], 8);
-                if (recent.Count > 0)
-                {
-                    var recentChildren = new List<StudioMenuEntry>();
-                    foreach (string file in recent)
+                    var recent = RecentFiles.For(Profile.Items[itemIdx], 8);
+                    if (recent.Count > 0)
                     {
-                        string target = file;
-                        recentChildren.Add(new StudioMenuEntry { Text = System.IO.Path.GetFileName(target), CloseOnClick = true, OnClick = () => OpenRecentFile(target) });
+                        var recentChildren = new List<StudioMenuEntry>();
+                        foreach (string file in recent)
+                        {
+                            string target = file;
+                            recentChildren.Add(new StudioMenuEntry { Text = System.IO.Path.GetFileName(target), CloseOnClick = true, OnClick = () => OpenRecentFile(target) });
+                        }
+                        list.Add(new StudioMenuEntry { Text = Localization.Text("Son dosyalar"), Children = recentChildren });
                     }
-                    list.Add(new StudioMenuEntry { Text = Localization.Text("Son dosyalar"), Children = recentChildren });
                 }
                 list.Add(new StudioMenuEntry { Text = Profile.IsVertical ? Localization.Text("↑ Yukarı Taşı") : Localization.Text("← Sola Taşı"), CloseOnClick = true, OnClick = () => MoveItem(itemIdx, -1) });
                 list.Add(new StudioMenuEntry { Text = Profile.IsVertical ? Localization.Text("↓ Aşağı Taşı") : Localization.Text("→ Sağa Taşı"), CloseOnClick = true, OnClick = () => MoveItem(itemIdx, 1) });
@@ -2777,7 +2787,7 @@ namespace DockApp
                     list.Add(new StudioMenuEntry { Text = Localization.Text("Varsayılan simgeye dön"), CloseOnClick = true, OnClick = () => SetCustomIcon(itemIdx, null) });
                 if (SystemItems.IsRecycleBin(Profile.Items[itemIdx].Path))
                     list.Add(new StudioMenuEntry { Text = Localization.Text("Geri Dönüşüm Kutusunu boşalt"), CloseOnClick = true, OnClick = () => { SystemItems.EmptyRecycleBin(new System.Windows.Interop.WindowInteropHelper(this).Handle); RefreshRecycleBinIcon(true); } });
-                list.Add(new StudioMenuEntry { Text = Localization.Text("✕ Bu Kısayolu Kaldır"), CloseOnClick = true, OnClick = () => RemoveItem(itemIdx) });
+                list.Add(new StudioMenuEntry { Text = item.Children == null ? Localization.Text("✕ Bu Kısayolu Kaldır") : Localization.Text("Klasörü dağıt"), CloseOnClick = true, OnClick = () => RemoveItem(itemIdx) });
                 list.Add(StudioMenuEntry.Separator());
             }
 
@@ -3944,7 +3954,7 @@ namespace DockApp
         {
             var item = StartApps.Pick(this, StartApps.Load);
             if (item == null) return;
-            if (Profile.Items.Any(i => string.Equals(i.Path, item.Path, StringComparison.OrdinalIgnoreCase)))
+            if (Profile.Shortcuts().Any(i => string.Equals(i.Path, item.Path, StringComparison.OrdinalIgnoreCase)))
             {
                 MessageBox.Show(this, item.Name + Localization.Text(" zaten bu Dock'ta."), AppIdentity.Name);
                 return;
@@ -3987,7 +3997,9 @@ namespace DockApp
         public void RemoveItem(int index)
         {
             if (index < 0 || index >= Profile.Items.Count) return;
+            var children = Profile.Items[index].Children;
             Profile.Items.RemoveAt(index);
+            if (children != null) Profile.Items.InsertRange(index, children);
             _hoveredIndex = -1;
             HideTooltip();
             _manager.SaveAll();
@@ -3997,8 +4009,8 @@ namespace DockApp
 
         internal bool ReplaceTarget(DockItem item, string path)
         {
-            if (!Profile.Items.Contains(item) || (!File.Exists(path) && !Directory.Exists(path))) return false;
-            if (Profile.Items.Any(other => other != item && string.Equals(other.Path, path, StringComparison.OrdinalIgnoreCase))) return false;
+            if (item.Children != null || !Profile.Items.Contains(item) || (!File.Exists(path) && !Directory.Exists(path))) return false;
+            if (Profile.Shortcuts().Any(other => other != item && string.Equals(other.Path, path, StringComparison.OrdinalIgnoreCase))) return false;
             item.Path = path;
             _manager.SaveAll();
             RebuildVisuals();
@@ -4099,11 +4111,18 @@ namespace DockApp
                 TriggerShockwave(_slotVisuals[index].LastCenterAxis / tv);
             }
             var item = Profile.Items[index];
+            if (item.Children != null) { ShowGroup(item); return; }
+            LaunchTarget(item, index);
+        }
+
+        private void LaunchTarget(DockItem item, int index)
+        {
             // Moved or renamed since it was added: follow it to the new place first.
             if (IOPath.IsPathRooted(item.Path) && !File.Exists(item.Path) && !Directory.Exists(item.Path) && FollowMovedItems())
                 RebuildVisuals();
             if (IOPath.IsPathRooted(item.Path) && !File.Exists(item.Path) && !Directory.Exists(item.Path))
             {
+                if (index < 0) { MessageBox.Show(this, item.Name + "\n" + item.Path, AppIdentity.Name); return; }
                 if (MessageBox.Show(this, item.Name + "\n" + Localization.Text("Hedef bulunamadı. Yeni bir dosya seçmek ister misin?"),
                     AppIdentity.Name, MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
                     PickNewTarget(index, this);
@@ -4279,7 +4298,7 @@ namespace DockApp
         internal bool FollowMovedItems(bool wait)
         {
             bool changed = false;
-            foreach (var item in Profile.Items)
+            foreach (var item in Profile.Shortcuts())
             {
                 string p = item.Path;
                 if (string.IsNullOrWhiteSpace(p) || SystemItems.IsShellPlace(p) || p.StartsWith(StartApps.Prefix, StringComparison.OrdinalIgnoreCase)) continue;
@@ -4296,7 +4315,7 @@ namespace DockApp
                             _lookingFor.Remove(missing);
                             if (found == null) return;
                             bool any = false;
-                            foreach (var moving in Profile.Items.Where(i => string.Equals(i.Path, missing, StringComparison.OrdinalIgnoreCase)))
+                            foreach (var moving in Profile.Shortcuts().Where(i => string.Equals(i.Path, missing, StringComparison.OrdinalIgnoreCase)))
                             {
                                 PointToNewPlace(moving, found);
                                 any = true;
@@ -4846,7 +4865,7 @@ namespace DockApp
 
         private bool KeepShown()
         {
-            return _draggingWindow || _resizing || _reorderingIcon || _studioPointer
+            return (_groupPopup != null && _groupPopup.IsOpen) || _draggingWindow || _resizing || _reorderingIcon || _studioPointer
                 || (_activeContextMenu != null && _activeContextMenu.IsOpen);
         }
 

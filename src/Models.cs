@@ -16,6 +16,13 @@ namespace DockApp
         public string Path { get; set; }
         /// <summary>Optional custom icon (.png, .jpg, .ico or a program); null uses the target's own icon.</summary>
         public string IconPath { get; set; }
+        public List<DockItem> Children { get; set; }
+
+        internal bool Valid()
+        {
+            return !string.IsNullOrWhiteSpace(Path) && (Children == null ||
+                (Children.Count > 0 && Children.All(c => c != null && c.Children == null && !string.IsNullOrWhiteSpace(c.Path))));
+        }
     }
 
     public enum ThemeVisualKind
@@ -87,9 +94,19 @@ namespace DockApp
         public bool NightDim { get; set; }        // Fade the dock between 22:00 and 07:00 until the pointer reaches it.
         public string IndicatorColor { get; set; } // "Auto" or any NeonPreset key
         public bool IsVisible { get; set; }
+        public Dictionary<string, DockPosition> Layouts { get; set; }
         public double Left { get; set; }
         public double Top { get; set; }
         public List<DockItem> Items { get; set; }
+
+        internal IEnumerable<DockItem> Shortcuts()
+        {
+            foreach (var item in Items)
+            {
+                if (item.Children == null) yield return item;
+                else foreach (var child in item.Children) yield return child;
+            }
+        }
 
         public DockProfile()
         {
@@ -1331,7 +1348,7 @@ namespace DockApp
             var cfg = serializer.Deserialize<AppConfig>(json);
             if (cfg == null || cfg.Docks == null || cfg.Docks.Count == 0 ||
                 cfg.Docks.Any(d => d == null || (d.Items != null &&
-                    d.Items.Any(item => item == null || string.IsNullOrWhiteSpace(item.Path)))))
+                    d.Items.Any(item => item == null || !item.Valid()))))
                 throw new InvalidDataException(Localization.Text("Geçerli Dock profili bulunamadı."));
             return cfg;
         }

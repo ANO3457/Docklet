@@ -145,6 +145,7 @@ namespace DockApp
                 var custom = IsImageFile(item.IconPath) ? GetCachedImage(item.IconPath) : GetCachedIcon(item.IconPath);
                 if (custom != null) return custom;
             }
+            if (item.Children != null) return DockWindow.GroupIcon(item);
             return GetCachedIcon(item.Path);
         }
 

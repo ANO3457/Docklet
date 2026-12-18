@@ -50,6 +50,12 @@ Make separate docks for games, browsers and work apps, then style each one in a 
 
 ![The studio with a vertical dock, showing the preview in a side column](docs/screenshots/studio-vertical.png)
 
+## Smart folders and monitor layouts
+
+Hold **Ctrl** while dragging one dock shortcut onto another, or right-click a shortcut and choose **Group with**. To add another shortcut, drag it onto the folder with **Ctrl**. Click the folder to see the apps, then click one to launch it. Edit the title and press Enter to rename the folder. Right-click the folder to move a shortcut out or ungroup everything. Grouping does not move files on disk.
+
+Docklet remembers each dock's position for each screen arrangement automatically. Arrange the docks once with your second monitor connected and once without it. When you return to a saved arrangement, Docklet restores the positions. Layouts use resolutions, desktop coordinates and the primary display. Identical arrangements share positions.
+
 ## Install
 
 1. Download the ZIP from the [latest release](https://github.com/ANO3457/Docklet/releases/latest) and extract it to a folder you plan to keep.
