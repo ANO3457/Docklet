@@ -37,12 +37,19 @@ namespace DockApp
                 && (Directory.Exists(path) || File.Exists(path));
         }
 
+        // Windows resolves a shortcut to its executable here, discarding the
+        // original shortcut's arguments and working directory.
+        private static bool IsShortcut(string path)
+        {
+            return path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase);
+        }
+
         /// <summary>Starts following a folder or file that exists now. Does nothing if it is already followed.</summary>
         internal static void Remember(string path)
         {
             try
             {
-                if (!Trackable(path)) return;
+                if (!Trackable(path) || IsShortcut(path)) return;
                 string link = LinkFor(path);
                 if (File.Exists(link)) return;
                 Directory.CreateDirectory(Folder);
@@ -83,7 +90,7 @@ namespace DockApp
         /// <summary>The new place of a followed folder or file that is gone from <paramref name="oldPath"/>, or null.</summary>
         internal static string Find(string oldPath)
         {
-            if (string.IsNullOrWhiteSpace(oldPath) || _notFound.Contains(oldPath)) return null;
+            if (string.IsNullOrWhiteSpace(oldPath) || IsShortcut(oldPath) || _notFound.Contains(oldPath)) return null;
             string link;
             try { link = LinkFor(oldPath); }
             catch (Exception) { return null; }

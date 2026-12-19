@@ -1913,6 +1913,14 @@ namespace DockApp
                 if (folderIcon == null || !DockWindow.HasVisiblePixels(folderIcon)) throw new InvalidOperationException("A folder has no visible icon.");
             }
             finally { Directory.Delete(folderForIcon); }
+            // A Windows shortcut must not turn into its bare executable when deleted.
+            string missingLaunchLink = Path.Combine(dir, "Missing launch shortcut.lnk");
+            File.Copy(lnk, missingLaunchLink);
+            PathTracker.Remember(missingLaunchLink);
+            File.Delete(missingLaunchLink);
+            if (PathTracker.Find(missingLaunchLink) != null)
+                throw new InvalidOperationException("Path tracking replaced a missing shortcut with its executable.");
+
             // A folder moved after it was added is found at its new place.
             string movedRoot = Path.Combine(Path.GetTempPath(), "Docklet move test " + Guid.NewGuid().ToString("N"));
             string beforeMove = Path.Combine(movedRoot, "Projeler"), afterMove = Path.Combine(movedRoot, "sub", "Projeler 2");
