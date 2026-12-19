@@ -146,8 +146,26 @@ namespace DockApp
                 if (custom != null) return custom;
             }
             if (item.Children != null) return DockWindow.GroupIcon(item);
-            return GetCachedIcon(item.Path);
+            return GetCachedIcon(item.Path) ?? UnavailableIcon.Value;
         }
+
+        private static readonly Lazy<BitmapSource> UnavailableIcon = new Lazy<BitmapSource>(() =>
+        {
+            var visual = new System.Windows.Media.DrawingVisual();
+            var background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(52, 45, 70));
+            var foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(255, 215, 133));
+            using (var context = visual.RenderOpen())
+            {
+                context.DrawRoundedRectangle(background, new System.Windows.Media.Pen(foreground, 3),
+                    new Rect(10, 10, 76, 76), 18, 18);
+                context.DrawRoundedRectangle(foreground, null, new Rect(44, 26, 8, 29), 4, 4);
+                context.DrawEllipse(foreground, null, new System.Windows.Point(48, 65), 4.5, 4.5);
+            }
+            var bitmap = new RenderTargetBitmap(96, 96, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+            bitmap.Render(visual);
+            bitmap.Freeze();
+            return bitmap;
+        });
 
         private static BitmapSource GetCachedImage(string path)
         {

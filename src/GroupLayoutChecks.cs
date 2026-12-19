@@ -10,6 +10,12 @@ namespace DockApp
         {
             string missing = System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid() + ".exe");
             string shortcut = missing + ".lnk";
+            foreach (string missingFile in new[] { missing, shortcut })
+            {
+                var icon = NativeIcons.GetItemIcon(new DockItem { Name = "Missing", Path = missingFile });
+                if (icon == null || !DockWindow.HasVisiblePixels(icon))
+                    throw new InvalidOperationException("A missing shortcut must have a visible icon.");
+            }
             dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true));
             dynamic link = shell.CreateShortcut(shortcut);
             try

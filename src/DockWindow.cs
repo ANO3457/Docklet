@@ -2251,7 +2251,7 @@ namespace DockApp
             _dragStartWinTop = Top;
 
             UpdateCanvasHoverFromEvent(e);
-            _pressedItemIndex = _hoveredIndex;
+            _pressedItemIndex = _hasCanvasMouse ? SlotIndexAt(_canvasMousePos) : -1;
 
             _shellContainer.CaptureMouse();
             e.Handled = true;
@@ -2450,7 +2450,8 @@ namespace DockApp
             HideTooltip();
             if (_activeContextMenu != null) _activeContextMenu.CloseAll();
             _activeContextMenu = new StudioContextMenu();
-            _activeContextMenu.ShowAtCursor(this, BuildStudioMenuEntries(_hoveredIndex));
+            int itemIndex = _hasCanvasMouse ? SlotIndexAt(_canvasMousePos) : -1;
+            _activeContextMenu.ShowAtCursor(this, BuildStudioMenuEntries(itemIndex));
             e.Handled = true;
         }
 
