@@ -1684,7 +1684,7 @@ namespace DockApp
             var toolbar = new WrapPanel { Margin = new Thickness(0, 10, 0, 12) };
             var addBtn = MakeToolbarBtn(Localization.Text("+ Dosya / Oyun Ekle"), true, () => { var w = _manager.GetWindow(_selectedId); if (w != null) w.PickAndAddFile(); });
             var impBtn = MakeToolbarBtn(Localization.Text("Masaüstünden Aktar"), false, () => { var w = _manager.GetWindow(_selectedId); if (w != null) w.ImportDesktopShortcuts(); });
-            var renBtn = MakeToolbarBtn(Localization.Text("✎ Adını Değiştir"), false, RenameSelectedShortcut);
+            var renBtn = MakeToolbarBtn(Localization.Text("Simgeyi adlandır"), false, RenameSelectedShortcut);
             var upBtn  = MakeToolbarBtn(Localization.Text("↑ Yukarı"), false, () => MoveSelectedShortcut(-1));
             var dnBtn  = MakeToolbarBtn(Localization.Text("↓ Aşağı"), false, () => MoveSelectedShortcut(1));
             var delBtn = MakeToolbarBtn(Localization.Text("✕ Kaldır"), false, RemoveSelectedShortcut);
@@ -1767,36 +1767,38 @@ namespace DockApp
         {
             var p = SelectedProfile();
             if (p == null || _selectedShortcutIndex < 0 || _selectedShortcutIndex >= p.Items.Count) return;
-            var item = p.Items[_selectedShortcutIndex];
+            var dock = _manager.GetWindow(p.Id);
+            if (dock != null) dock.RenameShortcut(p.Items[_selectedShortcutIndex], this);
+        }
 
+        internal static string PromptShortcutName(Window owner, string currentName)
+        {
             var dlg = new Window
             {
-                Title = Localization.Text("Kısayol Adını Değiştir"),
-                Width = 360, Height = 165,
+                Title = Localization.Text("Simgeyi adlandır"),
+                Width = 360, SizeToContent = SizeToContent.Height,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                Owner = this,
+                Owner = owner,
                 ResizeMode = ResizeMode.NoResize,
                 Background = BgSurface, Foreground = FgPrimary
             };
             var st = new StackPanel { Margin = new Thickness(16) };
             st.Children.Add(new TextBlock { Text = Localization.Text("Görünecek Kısayol Adı:"), FontSize = 12.5, Foreground = FgSecondary, Margin = new Thickness(0, 0, 0, 8) });
-            var tb = new TextBox { Text = item.Name, Background = BgCard, Foreground = FgPrimary, CaretBrush = FgPrimary, BorderBrush = BdSubtle, Padding = new Thickness(8, 6, 8, 6), FontSize = 13 };
-            tb.SelectAll();
+            var tb = new TextBox { Text = currentName, Background = BgCard, Foreground = FgPrimary, CaretBrush = FgPrimary, BorderBrush = BdSubtle, Padding = new Thickness(8, 6, 8, 6), FontSize = 13 };
             st.Children.Add(tb);
             var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
             var ok = new Button { Content = Localization.Text("Kaydet"), Width = 86, Height = 28, IsDefault = true, Background = AccentBtn, Foreground = WpfBrushes.White, BorderThickness = new Thickness(0) };
-            ok.Click += (s, e) => { dlg.DialogResult = true; dlg.Close(); };
+            ok.Click += (s, e) => dlg.DialogResult = true;
+            ok.IsEnabled = !string.IsNullOrWhiteSpace(tb.Text);
+            tb.TextChanged += (s, e) => ok.IsEnabled = !string.IsNullOrWhiteSpace(tb.Text);
+            row.Children.Add(new Button { Content = Localization.Text("İptal"), MinWidth = 75, Height = 28,
+                Margin = new Thickness(0, 0, 8, 0), IsCancel = true });
             row.Children.Add(ok);
             st.Children.Add(row);
             dlg.Content = st;
-            dlg.Loaded += (s, e) => tb.Focus();
+            dlg.Loaded += (s, e) => { tb.Focus(); tb.SelectAll(); };
 
-            if (dlg.ShowDialog() == true && !string.IsNullOrWhiteSpace(tb.Text))
-            {
-                item.Name = tb.Text.Trim();
-                _manager.SaveAll();
-                RebuildShortcutRows(p);
-            }
+            return dlg.ShowDialog() == true ? tb.Text : null;
         }
 
         // ==================== TAB 5: LAYOUT, PILL SWITCHES & BACKUP ====================

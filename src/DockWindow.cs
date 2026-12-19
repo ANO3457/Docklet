@@ -2748,6 +2748,8 @@ namespace DockApp
             {
                 DockItem item = Profile.Items[itemIdx];
                 list.Add(new StudioMenuEntry { Text = Localization.Text("▶ Başlat: ") + item.Name, IsBold = true, CloseOnClick = true, OnClick = () => LaunchItem(itemIdx) });
+                list.Add(new StudioMenuEntry { Text = Localization.Text("Simgeyi adlandır"), CloseOnClick = true,
+                    OnClick = () => RenameShortcut(item, this) });
                 AddGroupMenu(list, item);
                 if (item.Children == null)
                 {
@@ -4005,6 +4007,25 @@ namespace DockApp
             _manager.SaveAll();
             RebuildVisuals();
             _manager.NotifySettingsRefresh();
+        }
+
+        internal void RenameShortcut(DockItem item, Window owner)
+        {
+            if (Profile.Items.Contains(item))
+                SetShortcutName(item, SettingsWindow.PromptShortcutName(owner, item.Name));
+        }
+
+        internal bool SetShortcutName(DockItem item, string name)
+        {
+            if (!Profile.Items.Contains(item) || string.IsNullOrWhiteSpace(name)) return false;
+            name = name.Trim();
+            if (item.Name == name) return false;
+            item.Name = name;
+            HideTooltip();
+            _manager.SaveAll();
+            RebuildVisuals();
+            _manager.NotifySettingsRefresh();
+            return true;
         }
 
         internal bool ReplaceTarget(DockItem item, string path)

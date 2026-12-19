@@ -409,6 +409,7 @@ namespace DockApp
             { "Köşe Parantez (Yanları Açık)", new[] { "Open Corner Brackets", "Offene Eckklammern", "Esquinas abiertas" } },
             { "Kırılmalı kristal cam, prizmatik kenar & sıvı yansıma", new[] { "Refractive crystal glass with a prismatic edge and liquid highlights.", "Kristallglas mit Prismenrand und flüssigen Reflexen.", "Cristal refractivo con borde prismático y reflejos líquidos." } },
             { "Kısayol & Oyun Yöneticisi", new[] { "Shortcut manager", "Verknüpfungsverwaltung", "Gestor de accesos directos" } },
+            { "Simgeyi adlandır", new[] { "Rename icon", "Symbol umbenennen", "Cambiar nombre del icono" } },
             { "Kısayol Adını Değiştir", new[] { "Rename shortcut", "Verknüpfung umbenennen", "Cambiar nombre del acceso directo" } },
             { "Kısayol kaydedilemedi. Başka bir tuş dene.", new[] { "Could not save the shortcut. Try another combination.", "Tastenkürzel konnte nicht gespeichert werden. Versuche eine andere Kombination.", "No se pudo guardar el atajo. Prueba otra combinación." } },
             { "Kısayol sırası", new[] { "Shortcut order", "Reihenfolge der Verknüpfungen", "Orden de accesos directos" } },

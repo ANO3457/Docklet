@@ -124,6 +124,20 @@ namespace DockApp
             finally { win.CloseGroup(); p.Items = old; win.RebuildVisuals(); SaveAll(); }
 
             VerifyMissingDialog(win);
+            var shortcut = old[0];
+            string originalName = shortcut.Name;
+            string originalPath = shortcut.Path;
+            try
+            {
+                if (!win.BuildStudioMenuEntries(0).Any(e => e.Text == Localization.Text("Simgeyi adlandır") &&
+                    e.CloseOnClick && e.OnClick != null) || win.SetShortcutName(shortcut, null) ||
+                    win.SetShortcutName(shortcut, "  ") || !win.SetShortcutName(shortcut, "  Özel ad  "))
+                    throw new InvalidOperationException("Shortcut rename entry or input validation failed.");
+                var renamed = ConfigStore.Load().Docks.Single(d => d.Id == p.Id).Items[0];
+                if (renamed.Name != "Özel ad" || renamed.Path != originalPath)
+                    throw new InvalidOperationException("Shortcut label did not persist safely.");
+            }
+            finally { win.SetShortcutName(shortcut, originalName); }
             var screens = Screen.AllScreens;
             string full = LayoutKey(screens);
             if (full != LayoutKey(screens.Reverse())) throw new InvalidOperationException("Screen order changed the layout.");
