@@ -1281,6 +1281,10 @@ namespace DockApp
             if (win.IsRenderLoopSleepingForTest)
                 throw new InvalidOperationException("Sleeping dock failed to wake on interaction!");
 
+            first.ReactiveMode = "DualColorWave";
+            win.ApplyProfileAndRebuild(false);
+            win.VerifyDistantAnimationSleepForTest();
+
             VerifyWindowCover();
 
             Config.AutoGameMode = restoreAutoGameMode;

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.24 (2026-12-31)
+
+- Visible, animated docks hold their last frame when the pointer is away and resume as it approaches.
+- Existing fades, ripples and interactions finish before the dock pauses its animation.
+
 ## 0.2.23 (2026-12-31)
 
 - Docks with lights or a case animation no longer keep the PC busy: while the pointer is away or still they step on one shared clock about 30 times a second instead of holding WPF at the full screen rate.

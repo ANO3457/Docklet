@@ -534,10 +534,40 @@ namespace DockApp
             if (!CanRunAmbient()) { WakeRenderLoop(); return; }
             // Slid away at the edge there is only a thin sliver to see; revealing it wakes the dock.
             if (_autoHidden) { SleepRenderLoop(); return; }
+            WpfPoint pointer;
+            if (TryGetLocalPointer(out pointer) && PauseDistantAnimation(pointer)) return;
             long t0 = Stopwatch.GetTimestamp();
             StepFrame(dt);
             BenchWorkMs += (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency;
             BenchWorkFrames++;
+        }
+
+        // Keep the last rendered frame while the pointer is away. Let fades and click ripples finish first.
+        private bool PauseDistantAnimation(WpfPoint pointer)
+        {
+            if (_isMouseInsideDock || _hasCanvasMouse || IsNearDock(pointer)) return false;
+            if (CursorSleepEnabled && _shellContainer.Opacity > 0) return false;
+            if (IconRevealOn && _slotVisuals.Any(slot => slot.Reveal > 0.0)) return false;
+            if ((_cachedTheme ?? ThemePalette.Get(Profile.Theme)).Kind == ThemeVisualKind.GhostFloat &&
+                Math.Abs(0.16 - _ghostShellBlend) > 0.004) return false;
+            if (IsAuraActive() && (_smoothedProximity > 0.004 ||
+                _trailHeat.Any(heat => heat > 0.004) || _ripples.Any(ripple => ripple.Strength > 0.005))) return false;
+            SleepRenderLoop();
+            return true;
+        }
+
+        private bool IsNearDock(WpfPoint pointer)
+        {
+            return PointerCloseness(pointer, _shellContainer.RenderSize) > 0;
+        }
+
+        private bool TryGetLocalPointer(out WpfPoint pointer)
+        {
+            pointer = new WpfPoint();
+            POINT pt;
+            if (PresentationSource.FromVisual(_shellContainer) == null || !GetCursorPos(out pt)) return false;
+            pointer = _shellContainer.PointFromScreen(new WpfPoint(pt.X, pt.Y));
+            return true;
         }
 
         private void LeaveAmbient()
@@ -576,11 +606,13 @@ namespace DockApp
         private bool NeedsProximityWakePolling()
         {
             if (!IsVisible || _manager.PauseRendering || _covered || _autoHidden) return false;
-            if (IconRevealOn) return true;
-            if (!IsAuraActive()) return false;
-            var preset = _cachedAuraPreset ?? AuraModePreset.Get(Profile.ReactiveMode);
-            return CursorSleepEnabled || preset.IsStealthReactive
-                || string.Equals(preset.Key, "CursorRadar", StringComparison.OrdinalIgnoreCase);
+            if (IconRevealOn || _shellAnim != null || HasAnimatedRim()) return true;
+            if (IsAuraActive())
+            {
+                var preset = _cachedAuraPreset ?? AuraModePreset.Get(Profile.ReactiveMode);
+                return !string.Equals(preset.Key, "StaticLight", StringComparison.OrdinalIgnoreCase);
+            }
+            return false;
         }
 
         private void OnProximityWakeTick(object sender, EventArgs e)
@@ -590,13 +622,13 @@ namespace DockApp
                 _proximityWakeTimer.Stop();
                 return;
             }
-            POINT pt;
-            if (!GetCursorPos(out pt)) return;
-            WpfPoint local = _shellContainer.PointFromScreen(new WpfPoint(pt.X, pt.Y));
-            if (PointerCloseness(local, _shellContainer.RenderSize) > 0)
-            {
-                WakeRenderLoop();
-            }
+            WpfPoint pointer;
+            if (TryGetLocalPointer(out pointer)) WakeForNearbyPointer(pointer);
+        }
+
+        private void WakeForNearbyPointer(WpfPoint pointer)
+        {
+            if (IsNearDock(pointer)) WakeRenderLoop();
         }
 
         private static double PointerCloseness(WpfPoint point, Size size)
@@ -676,6 +708,22 @@ namespace DockApp
             LayoutWheel(true, 0.016);
             if (CanHibernateNow(false))
                 SleepRenderLoop();
+        }
+
+        internal void VerifyDistantAnimationSleepForTest()
+        {
+            ForceSettleAndCheckSleepForTest();
+            var far = new WpfPoint(-WakeDistance * 2, 0);
+            var near = new WpfPoint(-WakeDistance / 2, 0);
+            if (PauseDistantAnimation(near) || !PauseDistantAnimation(far) ||
+                !IsRenderLoopSleepingForTest || !_proximityWakeTimer.IsEnabled)
+                throw new InvalidOperationException("An animated dock must pause only away from the pointer.");
+            WakeForNearbyPointer(far);
+            if (!IsRenderLoopSleepingForTest)
+                throw new InvalidOperationException("A distant pointer woke a sleeping dock.");
+            WakeForNearbyPointer(near);
+            if (IsRenderLoopSleepingForTest || _proximityWakeTimer.IsEnabled)
+                throw new InvalidOperationException("Pointer approach failed to resume animation.");
         }
 
         internal void UpdateRendering()
@@ -5309,21 +5357,7 @@ namespace DockApp
                 Math.Abs(0.16 - _ghostShellBlend) > 0.004)
                 return false;
 
-            if (IsConicIconRimActive())
-            {
-                string rk = (_cachedRimPreset ?? IconRimPreset.Get(Profile.IconRimMode)).DrawKey;
-                if (string.Equals(rk, "CometTail", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(rk, "CustomRingSpin", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(rk, "RainbowSpin", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(rk, "SoftBreathing", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(rk, "HeartbeatPulse", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(rk, "LiquidNeonFill", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(rk, "TwinComet", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(rk, "DashedOrbit", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(rk, "Twinkle", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(rk, "ColorTwinkle", StringComparison.OrdinalIgnoreCase))
-                    return false;
-            }
+            if (HasAnimatedRim()) return false;
 
             if (IsAuraActive())
             {
@@ -5343,6 +5377,22 @@ namespace DockApp
             }
 
             return true;
+        }
+
+        private bool HasAnimatedRim()
+        {
+            if (!IsConicIconRimActive()) return false;
+            string rk = (_cachedRimPreset ?? IconRimPreset.Get(Profile.IconRimMode)).DrawKey;
+            return string.Equals(rk, "CometTail", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(rk, "CustomRingSpin", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(rk, "RainbowSpin", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(rk, "SoftBreathing", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(rk, "HeartbeatPulse", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(rk, "LiquidNeonFill", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(rk, "TwinComet", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(rk, "DashedOrbit", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(rk, "Twinkle", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(rk, "ColorTwinkle", StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>UI-thread time spent on dock frames, for the frame-rate benchmark.</summary>
