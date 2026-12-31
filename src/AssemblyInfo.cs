@@ -5,9 +5,9 @@ using System.Reflection;
 // Single source for the release version. package.ps1 reads it from the built Docklet.exe.
 [assembly: AssemblyProduct("Docklet")]
 [assembly: AssemblyTitle("Docklet")]
-[assembly: AssemblyVersion("0.2.22.0")]
-[assembly: AssemblyFileVersion("0.2.22.0")]
-[assembly: AssemblyInformationalVersion("0.2.22")]
+[assembly: AssemblyVersion("0.2.23.0")]
+[assembly: AssemblyFileVersion("0.2.23.0")]
+[assembly: AssemblyInformationalVersion("0.2.23")]
 
 namespace DockApp
 {

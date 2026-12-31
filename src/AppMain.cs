@@ -91,6 +91,19 @@ namespace DockApp
 
         private readonly System.Windows.Threading.DispatcherTimer runningTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
 
+        private readonly System.Windows.Threading.DispatcherTimer coverTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+
+        /// <summary>Stops docks that lie completely behind another window and wakes them when they show again.</summary>
+        internal void RefreshCovered()
+        {
+            if (_exiting || PauseRendering || HiddenForGame) return;
+            var docks = _windows.Values.Where(w => w.WantsCoverCheck).ToList();
+            if (docks.Count == 0) return;
+            // The Studio shows a live picture of a dock, wherever the dock itself is.
+            var windows = _settingsWindow != null ? null : WindowCover.Snapshot(ownPid);
+            foreach (var w in docks) w.SetCovered(windows != null && w.IsBehind(windows));
+        }
+
         /// <summary>One process listing for all docks; skipped while nothing would show it.</summary>
         internal void RefreshRunningDots()
         {
@@ -133,6 +146,7 @@ namespace DockApp
             Localization.Use(Config.Language);
             gameTimer.Tick += (s, e) => UpdateGameMode();
             runningTimer.Tick += (s, e) => RefreshRunningDots();
+            coverTimer.Tick += (s, e) => RefreshCovered();
             LoadLayout();
             SpawnAllWindows();
             Microsoft.Win32.SystemEvents.SessionSwitch += OnSessionSwitch;
@@ -146,6 +160,7 @@ namespace DockApp
                 UpdateGameMode();
                 SaveAll();
                 runningTimer.Start();
+                coverTimer.Start();
                 RefreshRunningDots();
             };
             if (deferPostRender && Application.Current != null)
@@ -1266,6 +1281,8 @@ namespace DockApp
             if (win.IsRenderLoopSleepingForTest)
                 throw new InvalidOperationException("Sleeping dock failed to wake on interaction!");
 
+            VerifyWindowCover();
+
             Config.AutoGameMode = restoreAutoGameMode;
             UpdateGameMode();
 
@@ -1345,6 +1362,46 @@ namespace DockApp
                 return;
             }
             bench.Start(EffectPreset.All.Select(ef => ef.Key), new[] { "DockBreathe", "CursorStealthWake", "PrismChase", "CalmFade" });
+        }
+
+        /// <summary>
+        /// "--perfbench &lt;docks.json&gt; &lt;report&gt; &lt;seconds&gt; [--hover]": runs a copy of a real layout and writes the CPU
+        /// time, dock frames and memory used after a 3 second warm-up. --hover sweeps a pretend pointer over each dock.
+        /// </summary>
+        internal void RunPerfBench(string report, int seconds, bool hover)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var self = System.Diagnostics.Process.GetCurrentProcess();
+            double cpu0 = 0, t0 = 0;
+            int frames0 = 0;
+            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(hover ? 15 : 250) };
+            timer.Tick += (s, e) =>
+            {
+                double t = clock.Elapsed.TotalSeconds;
+                if (hover)
+                {
+                    var list = _windows.Values.ToList();
+                    int at = (int)(t / 1.5) % list.Count;
+                    for (int i = 0; i < list.Count; i++)
+                        if (i == at) list[i].BenchPointer(0.5 + 0.47 * Math.Sin(t * Math.PI * 2 / 1.3));
+                        else if (i == (at + list.Count - 1) % list.Count && t % 1.5 < 0.05) list[i].BenchPointer(-1);
+                }
+                if (t0 == 0 && t >= 3)
+                {
+                    self.Refresh();
+                    cpu0 = self.TotalProcessorTime.TotalSeconds; t0 = t; frames0 = DockWindow.BenchWorkFrames;
+                }
+                if (t0 == 0 || t < t0 + seconds) return;
+                timer.Stop();
+                self.Refresh();
+                double span = t - t0;
+                File.WriteAllText(report, string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    "cpu {0:0.0}% of one core | dock frames/s {1:0} | private {2:0} MB | managed {3:0} MB",
+                    (self.TotalProcessorTime.TotalSeconds - cpu0) / span * 100, (DockWindow.BenchWorkFrames - frames0) / span,
+                    self.PrivateMemorySize64 / 1048576.0, GC.GetTotalMemory(false) / 1048576.0));
+                ExitApp();
+            };
+            timer.Start();
         }
 
         /// <summary>
@@ -1786,6 +1843,23 @@ namespace DockApp
                 catch (InvalidDataException) { refused = true; }
                 if (!refused) throw new InvalidOperationException("A broken theme file was accepted: " + bad);
             }
+        }
+
+        private static void VerifyWindowCover()
+        {
+            var dock = new IntPtr(1);
+            var area = new WindowCover.Box { Left = 100, Top = 100, Right = 200, Bottom = 400 };
+            Func<int, int, int, int, bool, WindowCover.Entry> window = (l, t, r, b, covers) =>
+                new WindowCover.Entry { Window = new IntPtr(2), Area = new WindowCover.Box { Left = l, Top = t, Right = r, Bottom = b }, Covers = covers };
+            var own = new WindowCover.Entry { Window = dock };
+            Action<bool, string, WindowCover.Entry[]> check = (want, what, list) =>
+            {
+                if (WindowCover.IsCovered(list, dock, area) != want) throw new InvalidOperationException("Wrong cover result: " + what);
+            };
+            check(true, "full window in front", new[] { window(0, 0, 1920, 1040, true), own });
+            check(false, "window behind the dock", new[] { own, window(0, 0, 1920, 1040, true) });
+            check(false, "partly covering window", new[] { window(0, 0, 150, 1040, true), own });
+            check(false, "see-through window", new[] { window(0, 0, 1920, 1040, false), own });
         }
 
         private void VerifyWheelRestart()
@@ -2415,6 +2489,8 @@ namespace DockApp
                 File.WriteAllLines(Path.GetFullPath(args[1]), ConfigStore.StartupTaskSelfCheck());
                 return;
             }
+            int perfIndex = Array.FindIndex(args, a => string.Equals(a, "--perfbench", StringComparison.OrdinalIgnoreCase));
+            bool perfBench = perfIndex >= 0 && perfIndex + 3 < args.Length;
             if (args.Length >= 3 && string.Equals(args[0], "--apply-update", StringComparison.OrdinalIgnoreCase))
             {
                 int oldPid;
@@ -2430,12 +2506,17 @@ namespace DockApp
             string gifDir = gifIndex >= 0 && gifIndex + 1 < args.Length ? Path.GetFullPath(args[gifIndex + 1]) : null;
             int iconIndex = Array.FindIndex(args, a => string.Equals(a, "--iconcheck", StringComparison.OrdinalIgnoreCase));
             string iconFile = iconIndex >= 0 && iconIndex + 1 < args.Length ? Path.GetFullPath(args[iconIndex + 1]) : null;
-            bool selfTest = iconFile != null || shotDir != null || benchFile != null || gifDir != null || args.Any(a => string.Equals(a, "--selftest", StringComparison.OrdinalIgnoreCase));
+            bool selfTest = perfBench || iconFile != null || shotDir != null || benchFile != null || gifDir != null || args.Any(a => string.Equals(a, "--selftest", StringComparison.OrdinalIgnoreCase));
             if (selfTest)
             {
                 // Isolate selftest config so user's real %APPDATA%\Docklet\docks.json is NEVER touched!
                 string testDir = Path.Combine(Path.GetTempPath(), "Dock-selftest-" + Guid.NewGuid().ToString("N"));
                 ConfigStore.OverridePath = Path.Combine(testDir, "docks.json");
+                if (perfBench)
+                {
+                    Directory.CreateDirectory(testDir);
+                    File.Copy(args[perfIndex + 1], ConfigStore.OverridePath);
+                }
                 // Environment.Exit raises ProcessExit, so the isolated profile is removed on success and failure alike.
                 AppDomain.CurrentDomain.ProcessExit += (s, e) =>
                 {
@@ -2506,6 +2587,7 @@ namespace DockApp
                             timer.Stop();
                             try
                             {
+                                if (perfBench) { mgr.RunPerfBench(args[perfIndex + 2], int.Parse(args[perfIndex + 3]), args.Contains("--hover")); return; }
                                 if (benchFile != null) { mgr.RunFpsBench(benchFile); return; }
                                 if (iconFile != null) mgr.RunIconCheck(iconFile);
                                 else

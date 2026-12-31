@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.23 (2026-12-31)
+
+- Docks with lights or a case animation no longer keep the PC busy: while the pointer is away or still they step on one shared clock about 30 times a second instead of holding WPF at the full screen rate.
+- A dock that lies completely behind another window stops drawing and goes on within half a second of showing again.
+- `--perfbench <docks.json> <report> <seconds> [--hover]` measures CPU and memory use on a copy of a real layout.
+
 ## 0.2.15 (2026-12-14)
 
 - The Windows sign-in task now registers with the current user's SID (falling back to Domain\User) and enables `StartWhenAvailable`, so Microsoft account and non-local Windows 11 setups reliably use the fast sign-in task instead of falling back to the delayed Run entry.

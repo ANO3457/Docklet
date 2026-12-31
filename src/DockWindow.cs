@@ -489,11 +489,93 @@ namespace DockApp
             WakeRenderLoop();
         }
 
-        internal bool IsRenderLoopSleepingForTest { get { return !_renderAttached; } }
+        internal bool IsRenderLoopSleepingForTest { get { return !_renderAttached && !_ambient; } }
+        internal bool IsAmbientForTest { get { return _ambient; } }
+
+        // ---- Resting docks: slow shared clock, and no drawing at all while covered --------------------------------
+        private bool _ambient;   // stepped by AmbientClock instead of at the screen rate
+        private bool _covered;   // completely behind another program's window
+        private POINT _lastCursor;
+        private WpfPoint _lastCanvasPointer;
+        private long _pointerMovedAt;
+        private const double PointerRestSeconds = 0.7;
+
+        /// <summary>True while the pointer is moving on or near the dock, when motion has to be as smooth as it can be.</summary>
+        private bool PointerBusy()
+        {
+            POINT pt;
+            if (!GetCursorPos(out pt)) return false;
+            long now = Stopwatch.GetTimestamp();
+            if (pt.X != _lastCursor.X || pt.Y != _lastCursor.Y || _canvasMousePos != _lastCanvasPointer)
+            {
+                _lastCursor = pt;
+                _lastCanvasPointer = _canvasMousePos;
+                _pointerMovedAt = now;
+            }
+            if ((now - _pointerMovedAt) / (double)Stopwatch.Frequency > PointerRestSeconds) return false;
+            if (_isMouseInsideDock || _hasCanvasMouse) return true;
+            return PresentationSource.FromVisual(_shellContainer) != null
+                && PointerCloseness(_shellContainer.PointFromScreen(new WpfPoint(pt.X, pt.Y)), _shellContainer.RenderSize) > 0;
+        }
+
+        private bool CanRunAmbient()
+        {
+            if (_draggingWindow || _resizing || _reorderingIcon || _studioPointer || _indicatorPreviewTimer > 0.0) return false;
+            if (Math.Abs(_scrollVelocity) > 0.5 || (_snapping && Math.Abs(_snapTarget - _scrollPos) > 0.15)) return false;
+            // Breeze never settles: its slow sway is the resting state.
+            bool swaying = _hoveredIndex < 0 && string.Equals(_cachedEffectKey, "Breeze", StringComparison.OrdinalIgnoreCase);
+            return (_slotsSettled || swaying) && !PointerBusy();
+        }
+
+        internal void AmbientStep(double dt)
+        {
+            if (!_ambient) return;
+            if (!IsVisible || _manager.PauseRendering) { LeaveAmbient(); return; }
+            if (!CanRunAmbient()) { WakeRenderLoop(); return; }
+            // Slid away at the edge there is only a thin sliver to see; revealing it wakes the dock.
+            if (_autoHidden) { SleepRenderLoop(); return; }
+            long t0 = Stopwatch.GetTimestamp();
+            StepFrame(dt);
+            BenchWorkMs += (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency;
+            BenchWorkFrames++;
+        }
+
+        private void LeaveAmbient()
+        {
+            if (!_ambient) return;
+            _ambient = false;
+            AmbientClock.Remove(this);
+        }
+
+        /// <summary>False for a dock that sleeps anyway, so nobody has to look what is in front of it.</summary>
+        internal bool WantsCoverCheck
+        {
+            get { return IsVisible && (_covered || _renderAttached || _ambient || _proximityWakeTimer.IsEnabled); }
+        }
+
+        internal bool IsBehind(IList<WindowCover.Entry> frontToBack)
+        {
+            if (_draggingWindow || _resizing || _reorderingIcon || _autoHidden || PresentationSource.FromVisual(_shellContainer) == null) return false;
+            WpfPoint a = _shellContainer.PointToScreen(new WpfPoint(0, 0));
+            WpfPoint b = _shellContainer.PointToScreen(new WpfPoint(_shellContainer.ActualWidth, _shellContainer.ActualHeight));
+            var area = System.Drawing.Rectangle.FromLTRB((int)a.X, (int)a.Y, (int)Math.Ceiling(b.X), (int)Math.Ceiling(b.Y));
+            area.Intersect(System.Windows.Forms.Screen.FromRectangle(area).Bounds);
+            if (area.Width <= 0 || area.Height <= 0) return false;
+            return WindowCover.IsCovered(frontToBack, new WindowInteropHelper(this).Handle,
+                new WindowCover.Box { Left = area.Left, Top = area.Top, Right = area.Right, Bottom = area.Bottom });
+        }
+
+        internal void SetCovered(bool covered)
+        {
+            if (covered == _covered) return;
+            if (!covered) { WakeRenderLoop(); return; }
+            _covered = true;
+            SleepRenderLoop();
+        }
 
         private bool NeedsProximityWakePolling()
         {
-            if (!IsVisible || _manager.PauseRendering) return false;
+            if (!IsVisible || _manager.PauseRendering || _covered || _autoHidden) return false;
             if (IconRevealOn) return true;
             if (!IsAuraActive()) return false;
             var preset = _cachedAuraPreset ?? AuraModePreset.Get(Profile.ReactiveMode);
@@ -528,6 +610,8 @@ namespace DockApp
         internal void WakeRenderLoop()
         {
             _slotsSettled = false;
+            _covered = false;
+            LeaveAmbient();
             if (!IsVisible || _manager.PauseRendering) return;
             if (_proximityWakeTimer != null && _proximityWakeTimer.IsEnabled)
                 _proximityWakeTimer.Stop();
@@ -541,6 +625,7 @@ namespace DockApp
 
         private void SleepRenderLoop()
         {
+            LeaveAmbient();
             if (_renderAttached)
             {
                 CompositionTarget.Rendering -= OnFrameRender;
@@ -603,6 +688,7 @@ namespace DockApp
             }
             else
             {
+                LeaveAmbient();
                 if (_renderAttached)
                 {
                     CompositionTarget.Rendering -= OnFrameRender;
@@ -617,6 +703,7 @@ namespace DockApp
         {
             CloseGroup();
             _windowPreview.Close();
+            LeaveAmbient();
             if (_renderAttached)
             {
                 CompositionTarget.Rendering -= OnFrameRender;
@@ -5085,7 +5172,7 @@ namespace DockApp
             // Background motion is drawn at up to 30 steps a second to save work; a mode that chases the pointer
             // steps every frame, so it moves as smoothly as the pointer does.
             bool follows = _shellAnim.FollowsPointer;
-            if (!follows && _shellAnimPending < 1.0 / 30.0) return;
+            if (!follows && _shellAnimPending < 1.0 / 36.0) return; // a little under one AmbientClock tick
             double speed = Math.Max(0.2, Math.Min(3.0, Profile.ShellAnimSpeedPercent / 100.0));
             if (follows) _shellAnim.SetPointer(ShellPointerAlong());
             double step = Math.Min(0.25, _shellAnimPending);
@@ -5302,6 +5389,14 @@ namespace DockApp
             if (dt <= 0) dt = _vsyncInterval;
             if (dt > 0.1) dt = 0.1;
             StepFrame(dt);
+
+            if (_renderAttached && CanRunAmbient())
+            {
+                CompositionTarget.Rendering -= OnFrameRender;
+                _renderAttached = false;
+                _ambient = true;
+                AmbientClock.Add(this);
+            }
         }
 
         /// <summary>One animation step of <paramref name="dt"/> seconds. Also used to record the README animations.</summary>
